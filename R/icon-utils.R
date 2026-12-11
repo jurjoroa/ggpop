@@ -92,6 +92,30 @@ generate_icon_cache_path <- function(icon,
   file.path(cache_dir, paste0(paste(cache_parts, collapse = "_"), ".png"))
 }
 
+#' Trim an icon's transparent margin, keeping a one-colour icon whole
+#'
+#' \code{magick::image_trim()} stops with \code{GeometryDoesNotContainImage}
+#' when an image is a single colour, which is how an SVG whose shape fills its
+#' whole canvas renders (#416). Such an icon has no margin to remove, so it
+#' keeps its full canvas. Any other error still stops.
+#'
+#' @param img A \code{magick-image}.
+#'
+#' @return The trimmed image, or \code{img} unchanged when it is one colour.
+#' @keywords internal
+#' @noRd
+trim_icon_margin <- function(img) {
+  tryCatch(
+    magick::image_trim(img),
+    error = function(e) {
+      if (!grepl("GeometryDoesNotContainImage", conditionMessage(e), fixed = TRUE)) {
+        stop(e)
+      }
+      img
+    }
+  )
+}
+
 #' Normalize icon PNG to a square canvas (uniform visual height)
 #'
 #' Trims transparent padding, scales to fit within \code{dpi x dpi}, and pads
@@ -117,7 +141,7 @@ normalize_icon_png <- function(png_path,
 
   img <- magick::image_read(png_path)
 
-  img <- magick::image_trim(img)
+  img <- trim_icon_margin(img)
   img <- magick::image_scale(img, paste0(dpi, "x", dpi))
   img <- magick::image_extent(
     img,
