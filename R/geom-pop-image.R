@@ -78,7 +78,10 @@ recolor_icon_for_draw <- function(icon, color, alpha, dpi, stroke_width = NULL,
 #' \code{colour} aesthetic before delegating to the parent's \code{draw_panel}.
 #' Dropping \code{colour} stops \pkg{ggimage} from tinting the PNG itself, whose
 #' tint depends on the \pkg{magick}/ImageMagick build and silently renders icons
-#' black when RGBA conversion fails (#380). \code{dpi} and \code{stroke_width}
+#' black when RGBA conversion fails (#380). Each re-baked row also gets
+#' \code{alpha = 1}: its transparency is already in the PNG, and \pkg{ggimage}
+#' 0.3.8 applies \code{alpha} again, so an icon mapped to 0.6 drew at 0.36.
+#' \code{dpi} and \code{stroke_width}
 #' are captured in this factory's environment so they do not need to travel
 #' through the layer's geom parameters.
 #'
@@ -144,7 +147,11 @@ make_geom_pop_image <- function(parent_geom, dpi, stroke_width = NULL,
             icon_path = icon_path
           )
           if (!is.na(recolored)) {
-            data$image[has_icon & v_look == this_look] <- recolored
+            is_look <- has_icon & v_look == this_look
+            data$image[is_look] <- recolored
+            if ("alpha" %in% names(data)) {
+              data$alpha[is_look] <- 1
+            }
           }
         }
       }

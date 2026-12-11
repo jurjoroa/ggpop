@@ -1599,6 +1599,32 @@ testthat::test_that("alpha mapped", {
 })
 
 
+testthat::test_that("a mapped alpha reaches each drawn icon once", {
+  df_alpha <- data.frame(
+    status = c("Recovered", "Improving", "No change"),
+    icon = c("circle", "square", "minus"),
+    opacity = c(1, 0.6, 0.3)
+  )
+  p <- ggplot2::ggplot(df_alpha, ggplot2::aes(icon = icon, color = status, alpha = opacity)) +
+    geom_pop(size = 1, dpi = 50, seed = 1) +
+    ggplot2::theme(legend.position = "none")
+
+  find_rasters <- function(grob) {
+    if (inherits(grob, "rastergrob")) {
+      return(list(grob))
+    }
+    l_children <- if (inherits(grob, "gtable")) grob$grobs else if (inherits(grob, "gTree")) grob$children else list()
+    do.call(c, lapply(l_children, find_rasters))
+  }
+  v_top_alpha <- vapply(
+    find_rasters(ggplot2::ggplotGrob(p)),
+    function(grob_raster) max(grDevices::col2rgb(as.character(grob_raster$raster), alpha = TRUE)[4, ]),
+    numeric(1)
+  )
+
+  testthat::expect_equal(sort(unname(v_top_alpha)) / 255, c(0.3, 0.6, 1), tolerance = 0.01)
+})
+
 testthat::test_that("alpha=1 for all mapped", {
   df <- data.frame(
     status  = c(rep("Recovered", 1), rep("Improving", 1), rep("No change", 1)),
