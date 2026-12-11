@@ -1,3 +1,35 @@
+# ggpop 1.10.0 (development)
+
+This release makes both geoms interactive through `ggiraph`, makes them safe to use in Shiny apps, adds equal-area icon sizing, and speeds up building and redrawing charts with many icons.
+
+## New Features
+
+- `fetch_df_coordinates()` honours `options(ggpop.cache_dir = "<folder>")`. The coordinate table used by `geom_pop()` is read from and saved to that folder, so a Shiny server, a container or any machine without internet access can ship the file with the app and never download it (#415).
+- `geom_pop()` and `geom_icon_point()` accept the `ggiraph` interactive aesthetics (`tooltip`, `data_id`, `onclick`, `hover_css`, `selected_css`, `tooltip_fill` and `hover_nearest`). Map them in `aes()` and render the plot with `ggiraph::girafe()`: each icon carries its own row's values, and icons that share a `data_id` are highlighted and selected together. An interactive scale from `ggiraph`, such as `scale_colour_manual_interactive()`, makes the legend icons interactive too, so with `opts_hover(linked = TRUE)` hovering or clicking a legend icon highlights or selects its group. Plots without these aesthetics draw exactly as before. `ggiraph` is a suggested package and is only needed for interactive plots; without it a plot that maps these aesthetics is drawn as a static plot (#415).
+- `geom_pop()` and `geom_icon_point()` gain `equal_area`. Every icon is fitted into the same square box, so a wide icon covers more area than a narrow one and its group looks larger than its count: with a solid `user` icon for 55% of the people and `person` for the rest, the `user` icons took 68% of the drawn pixels. `equal_area = TRUE` scales each icon so that all cover the same silhouette area (ink plus any holes the ink encloses), in the chart and in the legend, which brought that share back to 55%. The icon with the smallest area keeps its size and the others shrink to match it. The default is unchanged (#415).
+- A Shiny example app ships with the package. Run it with `shiny::runApp(system.file("shiny-examples", "interactive-population", package = "ggpop"))`. It shows a `ggiraph` chart with hover and click selection and a linked legend, a plain `plotOutput()` that reads clicks with `shiny::nearPoints()`, sliders for the icon and legend sizes, and a switch for `equal_area` (#415).
+- New article, "Interactive Charts with ggiraph and Shiny" (#415).
+
+## Bug Fixes
+
+- `fetch_df_coordinates()` left a partial file behind when the download was interrupted, and every later call then failed while loading it. The file is now downloaded to a temporary name, checked, and moved into place only when it holds the data, so several R processes sharing one cache folder cannot corrupt it. A download that fails, or that returns something other than the data, stops with an error of class `ggpop_download_error` that names the file and the `ggpop.cache_dir` option. A cached file that cannot be read is removed and downloaded again (#415).
+- `geom_pop()` and `geom_icon_point()` read inherited data, mappings, facets and scales from the most recently created plot (`ggplot2::last_plot()`) instead of the plot they were added to. When another plot had been created in between, which is routine in a Shiny app with several outputs or a base plot kept in a `reactive()`, the layer picked up that other plot's data and mappings, and could warn about `x`/`y` mappings the user never wrote. Both geoms now build their layer when it is added with `+`, from the plot it is added to. A geom call can therefore be stored in a variable and reused on several plots. The value a geom returns before it is added is now a small specification object: undocumented fields such as `$layer` and `$df_pop` no longer exist on it. After adding, the icon positions are in the plot's `$data`, as before (#415).
+- `geom_pop(seed = )` set the session's random-number seed and left it set, so random draws after the call repeated. Two charts built with the same seed then got the same SVG id from `ggiraph::girafe()`, and on a page showing both, the second chart's hover and tooltips did not work. The seed now applies to the icon shuffle only, and the session's random-number stream is restored afterwards. Layouts drawn with a seed are unchanged, but code that relied on `geom_pop()` to seed later random draws now needs its own `set.seed()` (#415).
+- `geom_pop()` and `geom_icon_point()` drew every legend icon twice. ggplot2 passes a legend key's width and height, and each produced its own icon. With the default square keys the two copies overlapped exactly, so they went unnoticed, but a semi-transparent legend icon looked darker than the icons in the chart: one mapped to an alpha of 0.5 showed at 75% opacity. A wider key, set with `theme(legend.key.width = )`, got a second icon as wide as the key, so the legend icons overflowed and covered each other. SVG and `ggiraph` output also carried each legend image twice. Each key now draws one icon that fits the key's shorter side (#415).
+- `geom_pop()` and `geom_icon_point()` drew icons mapped to `alpha` with the transparency applied twice under `ggimage` 0.3.8: an icon mapped to 0.6 showed at 0.36, and one mapped to 0.3 at 0.09. The transparency is baked into each icon's image, and `ggimage` 0.3.8 began applying `alpha` again on top. Icons now draw at their mapped transparency with any `ggimage` version, the same as their legend keys (#415).
+
+## Improvements
+
+- `geom_pop()` and `geom_icon_point()` resolve each distinct icon once instead of once per row, both when the layer is built and every time the plot is drawn. For a 1,000-icon `geom_pop()` chart, building the layer dropped from about 0.26 s to 0.05 s and each redraw from about 0.65 s to 0.42 s (medians of three runs on one macOS ARM64 machine). Redraws matter most in Shiny, where every resize draws the plot again (#415).
+
+## Issues Resolved in v1.10.0
+
+- #415
+
+## Version
+
+- #414
+
 # ggpop 1.9.0
 
 This release adds a data-to-marker encoder and a reusable specification for composite legends with external colour keys, and evens out the visible size of the bundled circle markers.
