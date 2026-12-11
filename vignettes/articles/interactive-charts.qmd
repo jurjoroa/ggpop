@@ -1,0 +1,361 @@
+---
+title: "Interactive Charts with ggiraph and Shiny"
+format:
+  html:
+    code-fold: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+#| message: false
+#| warning: false
+
+library(ggpop)
+library(ggplot2)
+library(ggiraph)
+```
+
+Both ggpop geoms understand the interactive aesthetics of
+[ggiraph](https://davidgohel.github.io/ggiraph/): `tooltip`, `data_id`,
+`onclick` and the others listed in `?ggiraph::interactive_parameters`. Map them
+in `aes()` and pass the plot to `ggiraph::girafe()`. Nothing else changes, and
+a plot without those aesthetics draws exactly as before.
+
+This article covers:
+
+1. Tooltips and hover on a `geom_pop()` chart
+2. A legend that highlights its group
+3. One tooltip per icon with `geom_icon_point()`
+4. Icon and legend size
+5. Reading the selection in Shiny
+6. Clicks on a plain Shiny `plotOutput()`
+7. Running `geom_pop()` on a server with no internet access
+
+---
+
+## Tooltips and hover with geom_pop()
+
+Every icon carries the `tooltip` and `data_id` of its own row. Icons that share
+a `data_id` react together, so mapping `data_id` to the group highlights the
+whole group when you hover any one of its icons.
+
+```{r}
+#| label: pop-tooltip
+#| message: false
+#| warning: false
+
+df_modes <- data.frame(
+  mode = c("Car", "Transit", "Bike", "Walk"),
+  icon = c("car-side", "bus", "bicycle", "person-walking"),
+  n = c(58, 22, 12, 8)
+)
+df_modes$tip <- paste0(df_modes$mode, ": ", df_modes$n, " of 100 commuters")
+
+df_commute <- df_modes[rep(seq_len(nrow(df_modes)), times = df_modes$n), ]
+
+p_commute <- ggplot(
+  df_commute,
+  aes(icon = icon, group = mode, colour = mode, tooltip = tip, data_id = mode)
+) +
+  geom_pop(size = 2, seed = 42) +
+  scale_colour_manual(
+    values = c(Car = "#3D5A80", Transit = "#EE6C4D", Bike = "#2A9D8F", Walk = "#8D6A9F")
+  ) +
+  theme_pop() +
+  scale_legend_icon(size = 8)
+
+girafe(
+  ggobj = p_commute,
+  options = list(
+    opts_hover(css = "filter:brightness(60%);cursor:pointer;"),
+    opts_hover_inv(css = "opacity:0.25;")
+  )
+)
+```
+
+::: {.callout-important}
+## Style icons with image CSS
+
+ggpop draws each icon as an image, so ggiraph's default hover style
+(`fill:orange;stroke:black;`) has no visible effect. Use CSS that applies to
+images, such as `opacity` or `filter`. `opts_hover_inv()` fades everything
+that is not hovered, which reads well on a population chart.
+:::
+
+---
+
+## A legend that highlights its group
+
+Replace the colour scale with its ggiraph version,
+`scale_colour_manual_interactive()`, and give each legend key the same id as
+its icons with `data_id = function(breaks) breaks`. With `linked = TRUE` in
+`opts_hover()`, hovering a legend icon highlights that group's icons. Linked
+hover and selection need ggiraph 0.9.5 or later.
+
+```{r}
+#| label: pop-legend
+#| message: false
+#| warning: false
+
+p_commute_legend <- ggplot(
+  df_commute,
+  aes(icon = icon, group = mode, colour = mode, tooltip = tip, data_id = mode)
+) +
+  geom_pop(size = 2, seed = 42) +
+  scale_colour_manual_interactive(
+    values = c(Car = "#3D5A80", Transit = "#EE6C4D", Bike = "#2A9D8F", Walk = "#8D6A9F"),
+    data_id = function(breaks) breaks
+  ) +
+  theme_pop() +
+  scale_legend_icon(size = 8)
+
+girafe(
+  ggobj = p_commute_legend,
+  options = list(
+    opts_hover(css = "filter:brightness(60%);cursor:pointer;", linked = TRUE),
+    opts_hover_inv(css = "opacity:0.25;"),
+    opts_hover_key(css = "filter:brightness(60%);cursor:pointer;")
+  )
+)
+```
+
+Attach ggiraph with `library(ggiraph)` before using its scales. If you call
+`ggiraph::scale_colour_manual_interactive()` without attaching it, also pass
+`guide = ggiraph::guide_legend_interactive()`. Otherwise ggplot2 stops with
+"Unknown guide: legend_interactive".
+
+---
+
+## One tooltip per icon with geom_icon_point()
+
+Give every row its own `data_id` to make each icon react on its own. The values
+below are illustrative and rounded.
+
+```{r}
+#| label: point-tooltip
+#| message: false
+#| warning: false
+
+df_animals <- data.frame(
+  animal = c("Dog", "Cat", "Horse", "Fish", "Dove", "Frog", "Hippo", "Otter"),
+  icon = c("dog", "cat", "horse", "fish", "dove", "frog", "hippo", "otter"),
+  weight_kg = c(30, 4.5, 500, 0.1, 0.15, 0.03, 1500, 10),
+  lifespan_years = c(12, 15, 28, 5, 2, 8, 40, 12)
+)
+df_animals$tip <- sprintf(
+  "%s\n%s kg, about %d years",
+  df_animals$animal, df_animals$weight_kg, df_animals$lifespan_years
+)
+
+p_animals <- ggplot(
+  df_animals,
+  aes(x = weight_kg, y = lifespan_years, icon = icon, tooltip = tip, data_id = animal)
+) +
+  geom_icon_point(size = 2.5, dpi = 100, colour = "#3D5A80") +
+  scale_x_log10() +
+  labs(x = "Weight (kg, log scale)", y = "Lifespan (years)") +
+  theme_minimal()
+
+girafe(
+  ggobj = p_animals,
+  options = list(
+    opts_hover(css = "filter:brightness(60%);cursor:pointer;"),
+    opts_hover_inv(css = "opacity:0.3;")
+  )
+)
+```
+
+---
+
+## Icon and legend size
+
+Size works as in a static plot. `size` in `geom_pop()` or `geom_icon_point()`
+sets the icons in the chart, and `scale_legend_icon(size = )` sets the icons in
+the legend. Each one leaves the other alone.
+
+```{r}
+#| label: icon-size
+#| eval: false
+
+p_commute_large <- ggplot(
+  df_commute,
+  aes(icon = icon, group = mode, colour = mode, tooltip = tip, data_id = mode)
+) +
+  geom_pop(size = 3, seed = 42) +
+  theme_pop() +
+  scale_legend_icon(size = 12)
+
+girafe(ggobj = p_commute_large, width_svg = 7, height_svg = 5.5)
+```
+
+`girafe()` draws on a canvas of `width_svg` by `height_svg` inches: 6 by 5 by
+default, or the chunk's figure size in a Quarto or R Markdown document. It then
+scales the whole drawing to fit the page. Chart icons grow with the canvas,
+because their size is relative to the panel. Legend icons keep their absolute
+size, so a wider canvas makes the legend look smaller next to the chart.
+Raising `width_svg` from 7 to 10 inches shrank the legend icons from 8% to 6%
+of the chart's width. Give `girafe()` the same `width_svg` and `height_svg` as
+your static figure to keep its proportions.
+
+The example Shiny app has sliders for both sizes and prints the matching code.
+
+---
+
+## Reading the selection in Shiny
+
+In Shiny, draw the chart with `ggiraph::renderGirafe()` and
+`ggiraph::girafeOutput()`. ggiraph reports the selected `data_id` values as
+`input$<outputId>_selected`. With `opts_selection(linked = TRUE)` and the
+interactive legend above, clicking a legend icon selects its group too.
+
+```{r}
+#| label: shiny-girafe
+#| eval: false
+
+library(shiny)
+library(ggplot2)
+library(ggiraph)
+library(ggpop)
+
+ui <- fluidPage(
+  sliderInput("n_transit", "Transit commuters", min = 0, max = 60, value = 22),
+  girafeOutput("commute"),
+  textOutput("picked")
+)
+
+server <- function(input, output, session) {
+  output$commute <- renderGirafe({
+    df_modes <- data.frame(
+      mode = c("Car", "Transit"),
+      icon = c("car-side", "bus"),
+      n = c(100 - input$n_transit, input$n_transit)
+    )
+    df_modes$tip <- paste0(df_modes$mode, ": ", df_modes$n, " of 100")
+    df_commute <- df_modes[rep(seq_len(nrow(df_modes)), times = df_modes$n), ]
+
+    p <- ggplot(
+      df_commute,
+      aes(icon = icon, group = mode, colour = mode, tooltip = tip, data_id = mode)
+    ) +
+      geom_pop(size = 2, seed = 42) +
+      theme_pop()
+
+    girafe(
+      ggobj = p,
+      options = list(
+        opts_hover_inv(css = "opacity:0.25;"),
+        opts_selection(type = "single", css = "filter:drop-shadow(0 0 1.5px #000000);")
+      )
+    )
+  })
+
+  output$picked <- renderText({
+    paste("Selected:", input$commute_selected)
+  })
+}
+
+shinyApp(ui, server)
+```
+
+A complete app ships with the package. It has both a ggiraph tab and a plain
+`plotOutput()` tab:
+
+```{r}
+#| label: shiny-run-example
+#| eval: false
+
+shiny::runApp(
+  system.file("shiny-examples", "interactive-population", package = "ggpop")
+)
+```
+
+::: {.callout-note}
+## Layers are built when they are added
+
+`geom_pop()` and `geom_icon_point()` build their layer at the moment you add
+them to a plot, from that plot. You can keep a base plot in one `reactive()`
+and add the geom in another, or store a geom call and reuse it on several
+plots.
+:::
+
+---
+
+## Clicks on a plain plotOutput()
+
+ggiraph is optional. `geom_pop()` computes each icon's position and stores it
+in the plot's data as `x1` and `y1`, so `shiny::nearPoints()` can match a click
+to an icon from the plot's own data.
+
+```{r}
+#| label: shiny-near-points
+#| eval: false
+
+ui <- fluidPage(
+  plotOutput("commute", click = "commute_click"),
+  textOutput("picked")
+)
+
+server <- function(input, output, session) {
+  p_commute <- reactive({
+    ggplot(df_commute, aes(icon = icon, group = mode, colour = mode)) +
+      geom_pop(size = 2, seed = 42) +
+      theme_pop()
+  })
+
+  output$commute <- renderPlot(p_commute())
+
+  output$picked <- renderText({
+    df_near <- nearPoints(
+      p_commute()$data,
+      input$commute_click,
+      threshold = 15,
+      maxpoints = 1
+    )
+    df_near$mode
+  })
+}
+```
+
+`nearPoints()` measures from the centre of each icon. Its default radius is 5
+pixels, which is smaller than most icons, so raise `threshold` to about half
+the icon's height on screen.
+
+With `geom_icon_point()` the positions are your own `x` and `y` columns, so
+pass your data frame to `nearPoints()` as you would for `geom_point()`.
+
+---
+
+## Running on a server with no internet access
+
+`geom_pop()` reads its icon positions from a 9 MB table that ggpop downloads
+from GitHub the first time it is needed. A Shiny server, a container or a
+locked-down machine may not be able to reach GitHub. Point
+`options(ggpop.cache_dir = )` at a folder and ggpop reads the table from there
+instead.
+
+```{r}
+#| label: offline-cache
+#| eval: false
+
+# Once, on a machine with internet access: download the table into a folder
+# inside your app directory.
+options(ggpop.cache_dir = "ggpop-cache")
+invisible(ggpop::fetch_df_coordinates())
+
+# At the top of app.R, before the first plot. Deploy the folder with the app.
+options(ggpop.cache_dir = "ggpop-cache")
+```
+
+If the table is missing and the download fails, `geom_pop()` stops with an
+error of class `ggpop_download_error` that names the file and this option.
+`geom_icon_point()` never needs the table.
+
+---
+
+## File size of interactive charts
+
+An interactive chart embeds one small image per icon. A 1,000-icon
+`geom_pop()` chart at the default `dpi = 50` produces about 1.9 MB of SVG.
+Raising `dpi` makes each embedded image larger, so keep it modest for charts
+with many icons.

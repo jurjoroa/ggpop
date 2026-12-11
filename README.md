@@ -35,6 +35,7 @@
 - **Flexible**: Support for 2,000+ Font Awesome icons.
 - **Fast**: Optimized rendering handles up to 1,000 icons smoothly for `geom_pop()` and unlimited for `geom_icon_point()`
 - **ggplot2 Native**: Integrates seamlessly with your existing workflow — themes, facets, scales and all.
+- **Interactive**: Map `tooltip` and `data_id` and pass the plot to `ggiraph::girafe()` for hover and click selection, in a document or a Shiny app. See [Interactive Charts with ggiraph and Shiny](https://jurjoroa.github.io/ggpop/articles/interactive-charts.html).
 
 
 ## Two Main Geoms
