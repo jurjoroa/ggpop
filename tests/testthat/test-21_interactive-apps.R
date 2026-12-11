@@ -150,7 +150,7 @@ testthat::test_that("equal_area gives every icon the same area and leaves the de
   testthat::expect_equal(v_equal[["frame"]], v_equal[["block"]], tolerance = 0.02)
 })
 
-testthat::test_that("an interactive ggiraph scale makes the icon legend keys of both geoms interactive", {
+testthat::test_that("both geoms draw one interactive icon per legend key under a ggiraph scale", {
   testthat::skip_if_not_installed("ggiraph")
 
   scale_kind <- ggiraph::scale_colour_manual_interactive(
@@ -187,6 +187,6 @@ testthat::test_that("an interactive ggiraph scale makes the icon legend keys of 
     geom_pop(size = 2, seed = 1) +
     scale_kind
 
-  testthat::expect_setequal(legend_keys(p_points), v_expected)
-  testthat::expect_setequal(legend_keys(p_people), v_expected)
+  testthat::expect_identical(sort(legend_keys(p_points)), v_expected)
+  testthat::expect_identical(sort(legend_keys(p_people)), v_expected)
 })

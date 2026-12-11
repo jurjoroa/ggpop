@@ -192,7 +192,9 @@ key_glyph_icon_point <- function(
 #'   Must include: `icon` and either `colour` or `color`.
 #'   Optional: `alpha`.
 #' @param params A list of additional parameters supplied to the geom.
-#' @param size The width and height of the key in mm (from theme legend.key.size).
+#' @param size The key's width and height in mm, as ggplot2 passes them. The
+#'   icon fits the smaller of the two: sizing it by both drew every legend icon
+#'   twice, stacked, and a non-square key got one icon per side.
 #' @param stroke_width Numeric. Width of icon outline in pixels. If NULL or 0, no outline is drawn.
 #' @param icon_scale Optional named numeric vector of size multipliers by icon,
 #'   from `equalize_icon_area()`. When given, each key icon is trimmed to its
@@ -251,7 +253,7 @@ draw_key_pop_image <- function(
     }
   )
 
-  target_size_mm <- key_size_mm * max_fill
+  target_size_mm <- min(key_size_mm) * max_fill
 
   # Create grobs for each icon
   grobs <- lapply(seq_along(data$colour), function(i) {
