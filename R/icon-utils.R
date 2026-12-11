@@ -1,43 +1,3 @@
-#' Get color from row data
-#'
-#' Extracts the color value from a data row, checking \code{colour} first,
-#' then \code{color}. Falls back to \code{default_color} when neither exists.
-#'
-#' @param row_data A single row (list/data frame row) from the plotting data.
-#' @param default_color Fallback color when no color columns exist.
-#'
-#' @return A character scalar representing the color.
-#' @keywords internal
-#' @noRd
-get_row_color <- function(row_data, default_color = "black") {
-  if ("colour" %in% names(row_data)) {
-    as.character(row_data$colour)
-  } else if ("color" %in% names(row_data)) {
-    as.character(row_data$color)
-  } else {
-    default_color
-  }
-}
-
-#' Get alpha from row data
-#'
-#' Extracts the \code{alpha} value from a data row. Defaults to
-#' \code{default_alpha} when no \code{alpha} column exists.
-#'
-#' @param row_data A single row (list/data frame row) from the plotting data.
-#' @param default_alpha Fallback alpha when no alpha column exists.
-#'
-#' @return A numeric scalar between 0 and 1.
-#' @keywords internal
-#' @noRd
-get_row_alpha <- function(row_data, default_alpha = 1.0) {
-  if ("alpha" %in% names(row_data)) {
-    as.numeric(row_data$alpha)
-  } else {
-    default_alpha
-  }
-}
-
 #' Normalize color to hex
 #'
 #' Converts a color to a normalized hex string. Returns \code{fallback_hex} when
@@ -466,25 +426,23 @@ generate_icon_png <- function(icon,
 
 #' Add image paths to data for icon rendering
 #'
-#' Adds an \code{image} column containing cached PNG paths for each row,
-#' based on icon, color, alpha, and DPI settings.
+#' Adds an \code{image} column holding a cached placeholder PNG path for each
+#' row's icon. The placeholder is rendered in \code{default_color}: the geom
+#' re-bakes every icon with its scale-trained colour and alpha at draw time
+#' (see \code{make_geom_pop_image()}), so only the icon matters here. Each
+#' distinct icon is rendered once and matched back to its rows; resolving it
+#' per row cost about 80 percent of \code{geom_pop()}'s build time at 1000
+#' icons. An unknown icon still aborts here, when the layer is built.
 #'
 #' @param data Data frame of plotting data.
 #' @param dpi Numeric DPI used for rendering.
 #' @param stroke_width Numeric. Stroke width in pixels. If NULL or 0, no stroke.
-#' @param default_color Fallback color when no color columns exist.
-#' @param default_alpha Fallback alpha when no alpha column exists.
-#' @param fallback_hex Fallback hex color when input is invalid.
-#' @param cache_dir_name Cache directory name under \code{tempdir()}.
-#' @param alpha_format Format string for alpha.
-#' @param dpi_format Format string for dpi.
-#' @param stroke_width_tag Tag used for stroke width in cache key.
-#' @param stroke_color_tag Tag used for stroke color in cache key.
-#' @param gravity Gravity used for image placement when padding.
-#' @param background Background color used for padding.
-#' @param output_format Output format used when writing the image.
+#' @param icon_path Optional folder of user SVG icons.
+#' @param default_color Colour of the placeholder PNG.
+#' @param default_alpha Alpha of the placeholder PNG.
+#' @param ... Passed on to \code{generate_icon_png()}.
 #'
-#' @return Data frame with \code{image} column added.
+#' @return A tibble with an \code{image} column added.
 #' @keywords internal
 #' @noRd
 add_icon_images <- function(data,
@@ -493,40 +451,169 @@ add_icon_images <- function(data,
                             icon_path = NULL,
                             default_color = "black",
                             default_alpha = 1.0,
-                            fallback_hex = "#000000",
-                            cache_dir_name = "ggpop-icons",
-                            alpha_format = "%.2f",
-                            dpi_format = "%.0f",
-                            stroke_width_tag = "sw",
-                            stroke_color_tag = "sc",
-                            gravity = "center",
-                            background = "none",
-                            output_format = "png") {
-  data %>%
-    dplyr::rowwise() %>%
-    dplyr::mutate(
-      image = {
-        this_icon <- as.character(.data$icon)
-        this_color <- get_row_color(., default_color = default_color)
-        this_alpha <- get_row_alpha(., default_alpha = default_alpha)
-        generate_icon_png(
-          this_icon,
-          this_color,
-          this_alpha,
-          dpi,
-          stroke_width = stroke_width,
-          icon_path = icon_path,
-          fallback_hex = fallback_hex,
-          cache_dir_name = cache_dir_name,
-          alpha_format = alpha_format,
-          dpi_format = dpi_format,
-          stroke_width_tag = stroke_width_tag,
-          stroke_color_tag = stroke_color_tag,
-          gravity = gravity,
-          background = background,
-          output_format = output_format
-        )
-      }
-    ) %>%
-    dplyr::ungroup()
+                            ...) {
+  v_icon <- as.character(data$icon)
+  v_icon_unique <- unique(v_icon)
+
+  v_image_unique <- vapply(
+    v_icon_unique,
+    generate_icon_png,
+    character(1),
+    color = default_color,
+    alpha = default_alpha,
+    dpi = dpi,
+    stroke_width = stroke_width,
+    icon_path = icon_path,
+    ...
+  )
+
+  data <- dplyr::as_tibble(data)
+  data$image <- unname(v_image_unique[match(v_icon, v_icon_unique)])
+  data
+}
+
+# Equal-area icon sizing -------------------------------------------------------
+
+#' Mark the empty pixels connected to the edge of an icon canvas
+#'
+#' Flood-fills the empty pixels from the canvas edge, moving up, down, left and
+#' right only, so the fill cannot slip diagonally through a thin outline. Empty
+#' pixels it does not reach are holes enclosed by the icon's ink. Each pass
+#' carries the fill along whole rows and columns, so it settles in a few passes
+#' whatever the canvas size.
+#'
+#' @param is_ink Logical matrix, \code{TRUE} where the icon has ink.
+#'
+#' @return A logical matrix of the same size, \code{TRUE} for every empty pixel
+#'   outside the icon.
+#' @keywords internal
+#' @noRd
+icon_outside_mask <- function(is_ink) {
+  n_row <- nrow(is_ink)
+  n_col <- ncol(is_ink)
+  is_empty <- !is_ink
+
+  is_outside <- matrix(FALSE, n_row, n_col)
+  is_outside[c(1L, n_row), ] <- TRUE
+  is_outside[, c(1L, n_col)] <- TRUE
+  is_outside <- is_outside & is_empty
+
+  repeat {
+    n_outside <- sum(is_outside)
+
+    for (j in seq_len(n_col)[-1L]) {
+      is_outside[, j] <- is_outside[, j] | (is_outside[, j - 1L] & is_empty[, j])
+    }
+    for (j in rev(seq_len(n_col))[-1L]) {
+      is_outside[, j] <- is_outside[, j] | (is_outside[, j + 1L] & is_empty[, j])
+    }
+    for (i in seq_len(n_row)[-1L]) {
+      is_outside[i, ] <- is_outside[i, ] | (is_outside[i - 1L, ] & is_empty[i, ])
+    }
+    for (i in rev(seq_len(n_row))[-1L]) {
+      is_outside[i, ] <- is_outside[i, ] | (is_outside[i + 1L, ] & is_empty[i, ])
+    }
+
+    if (sum(is_outside) == n_outside) {
+      break
+    }
+  }
+
+  is_outside
+}
+
+#' Share of its square box covered by an icon's silhouette
+#'
+#' Renders the icon on the square canvas the geoms draw it on and returns the
+#' share of that canvas inside the icon's silhouette: its ink plus any holes the
+#' ink encloses, so an outline icon measures the same as its solid version.
+#' Measured values are cached for the session. At \code{n_pixels = 200} the size
+#' multiplier derived from the area stayed within 0.6 percent of a 600-pixel
+#' reference for the 17 icons checked; a 120-pixel canvas drifted by up to 2
+#' percent on thin icons.
+#'
+#' @param icon Icon value (Font Awesome name, bundled marker name, or SVG path).
+#' @param stroke_width Numeric. Stroke width in pixels. If NULL or 0, no stroke.
+#' @param icon_path Optional folder of user SVG icons.
+#' @param n_pixels Side of the square canvas used for measuring, in pixels.
+#'
+#' @return A number between 0 and 1, or \code{NA_real_} if the icon is missing.
+#' @keywords internal
+#' @noRd
+measure_icon_area <- function(icon, stroke_width = NULL, icon_path = NULL,
+                              n_pixels = 200L) {
+  png_path <- generate_icon_png(
+    icon,
+    color = "black",
+    alpha = 1,
+    dpi = n_pixels,
+    stroke_width = stroke_width,
+    icon_path = icon_path
+  )
+
+  if (is.na(png_path)) {
+    return(NA_real_)
+  }
+
+  cache_key <- basename(png_path)
+  area <- get0(cache_key, envir = .ggpop_env$icon_area, inherits = FALSE)
+  if (!is.null(area)) {
+    return(area)
+  }
+
+  bitmap <- magick::image_data(magick::image_read(png_path), channels = "rgba")
+  m_alpha <- matrix(as.integer(bitmap[4, , ]) / 255, nrow = dim(bitmap)[2])
+  is_ink <- m_alpha >= 0.5
+  is_hole <- !is_ink & !icon_outside_mask(is_ink)
+
+  area <- mean(pmax(m_alpha, is_hole))
+  assign(cache_key, area, envir = .ggpop_env$icon_area)
+  area
+}
+
+#' Scale icon sizes so every icon covers the same area
+#'
+#' Every icon is drawn fitted into the same square box, so a wide icon covers
+#' more area than a narrow one. This rescales the \code{icon_size} column so
+#' that all icons cover the area of the smallest one: that icon keeps its size
+#' and the others shrink, which cannot make icons overlap.
+#'
+#' @param data Data frame with \code{icon} and \code{icon_size} columns.
+#' @param equal_area Logical; if FALSE the data is returned unchanged.
+#' @param stroke_width Numeric. Stroke width in pixels. If NULL or 0, no stroke.
+#' @param icon_path Optional folder of user SVG icons.
+#'
+#' @return A list with \code{data} and \code{icon_scale}: the size multiplier
+#'   of each distinct icon as a named numeric vector, or \code{NULL} when no
+#'   icon was rescaled.
+#' @keywords internal
+#' @noRd
+equalize_icon_area <- function(data, equal_area, stroke_width = NULL,
+                               icon_path = NULL) {
+  v_icon <- as.character(data$icon)
+  v_icon_unique <- unique(v_icon[!is.na(v_icon) & nzchar(v_icon)])
+
+  if (!equal_area || length(v_icon_unique) < 2L) {
+    return(list(data = data, icon_scale = NULL))
+  }
+
+  v_area <- vapply(
+    v_icon_unique,
+    measure_icon_area,
+    numeric(1),
+    stroke_width = stroke_width,
+    icon_path = icon_path
+  )
+  v_area <- v_area[is.finite(v_area) & v_area > 0]
+
+  if (length(v_area) < 2L) {
+    return(list(data = data, icon_scale = NULL))
+  }
+
+  v_icon_scale <- sqrt(min(v_area) / v_area)
+  v_row_scale <- unname(v_icon_scale[v_icon])
+  v_row_scale[is.na(v_row_scale)] <- 1
+  data$icon_size <- data$icon_size * v_row_scale
+
+  list(data = data, icon_scale = v_icon_scale)
 }

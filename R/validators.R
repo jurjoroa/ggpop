@@ -729,6 +729,36 @@ validate_scale_legend_icon <- function(size, unit, spacing,
   invisible(list(size = size, unit = unit, spacing = spacing))
 }
 
+# ******************************************************************************
+## 01.08 Equal Area ------------------------------------------------------------
+# ******************************************************************************
+
+#' Validate equal_area parameter
+#'
+#' @param equal_area Logical value for equal_area parameter
+#' @param arg_name Name of the argument for error messages
+#' @return Invisible equal_area if valid
+#' @keywords internal
+#' @noRd
+validate_equal_area <- function(equal_area, arg_name = "equal_area") {
+  if (!is.logical(equal_area) || length(equal_area) != 1 || is.na(equal_area)) {
+    cli::cli_abort(
+      c(
+        "Invalid `{arg_name}` parameter.",
+        "x" = "Must be a single logical value ({.val TRUE} or {.val FALSE}).",
+        "i" = "You provided: {.val {equal_area}} ({.cls {class(equal_area)[1]}})",
+        " " = "",
+        "i" = "Fix:",
+        " " = "  {.code {arg_name} = TRUE}   # Every icon covers the same area",
+        " " = "  {.code {arg_name} = FALSE}  # Every icon fits the same box (default)"
+      ),
+      call = NULL
+    )
+  }
+
+  invisible(equal_area)
+}
+
 
 # ******************************************************************************
 # 02 Data Validators -----------------------------------------------------------
@@ -2079,16 +2109,19 @@ warn_size_conflict_icon_point <- function(size_mapped, size_param, size_missing)
 #' @param legend_icons legend_icons parameter
 #' @param seed seed parameter
 #' @param dots Additional arguments (...)
+#' @param equal_area equal_area parameter
 #' @return Invisible NULL
 #' @keywords internal
 #' @noRd
 validate_all_parameters <- function(stroke_width, dpi, size, missing_size,
-                                    arrange, legend_icons, seed, dots) {
+                                    arrange, legend_icons, seed, dots,
+                                    equal_area = FALSE) {
   validate_stroke_width(stroke_width)
   validate_dpi(dpi)
   validate_size(size, missing_size)
   validate_arrange(arrange)
   validate_legend_icons(legend_icons)
+  validate_equal_area(equal_area)
   validate_seed(seed)
   validate_alpha_not_parameter(dots)
 

@@ -82,6 +82,24 @@ recolor_icon_for_draw <- function(icon, color, alpha, dpi, stroke_width = NULL,
 #' are captured in this factory's environment so they do not need to travel
 #' through the layer's geom parameters.
 #'
+#' When the layer maps any \pkg{ggiraph} interactive aesthetic (see
+#' \code{ggiraph_aes_names()}), each icon's raster is rebuilt as a
+#' \code{ggiraph::interactive_raster_grob()} carrying its own row's attributes.
+#' \pkg{ggimage} has drawn one grob per data row, in row order, since 0.3.3
+#' (checked against the CRAN sources of 0.3.0 to 0.3.8), so there the grobs of
+#' one vectorised parent call are matched to rows by position. Versions before
+#' 0.3.3 group icons by image, so for them each row is drawn with its own parent
+#' call. The single call matters: at 1000 icons \code{ggiraph::girafe()} took
+#' 2.10 s with one call per row, 1.36 s with one call, and 0.95 s for the same
+#' plot without interactive aesthetics. Layers without interactive aesthetics
+#' take the single parent call, exactly as before, and so does any layer when
+#' \pkg{ggiraph} is not installed: the plot cannot be interactive then, so it
+#' is drawn as a static one.
+#'
+#' Icons are re-baked once per distinct icon, colour and alpha, not once per
+#' row: resolving an icon's source costs a \code{system.file()} lookup, which
+#' was about 0.2 s of a 0.67 s redraw at 1000 icons.
+#'
 #' @param parent_geom The \code{GeomImage} instance from the built layer.
 #' @param dpi Numeric DPI used for rendering.
 #' @param stroke_width Numeric. Stroke width in pixels. If NULL or 0, no stroke.
@@ -95,6 +113,7 @@ make_geom_pop_image <- function(parent_geom, dpi, stroke_width = NULL,
   # through to draw_panel instead of dropping it as "unknown".
   icon_aware_aes <- parent_geom$default_aes
   icon_aware_aes["icon"] <- list(NULL)
+  icon_aware_aes[ggiraph_aes_names()] <- list(NULL)
 
   ggplot2::ggproto(
     "GeomPopImage",
@@ -104,23 +123,29 @@ make_geom_pop_image <- function(parent_geom, dpi, stroke_width = NULL,
                           na.rm = FALSE, .fun = NULL, image_fun = NULL,
                           hjust = 0.5, nudge_x = 0, nudge_y = 0, asp = 1, ...) {
       if ("icon" %in% names(data)) {
-        for (i in seq_len(nrow(data))) {
-          this_icon <- data$icon[i]
-          if (is.na(this_icon) || !nzchar(as.character(this_icon))) next
+        v_icon <- as.character(data$icon)
+        has_icon <- !is.na(v_icon) & nzchar(v_icon)
 
-          this_color <- if ("colour" %in% names(data)) data$colour[i] else NA
-          if (is.na(this_color) || !nzchar(as.character(this_color))) {
-            this_color <- "black"
-          }
+        v_colour <- if ("colour" %in% names(data)) {
+          as.character(data$colour)
+        } else {
+          rep(NA_character_, nrow(data))
+        }
+        v_colour[is.na(v_colour) | !nzchar(v_colour)] <- "black"
 
-          this_alpha <- if ("alpha" %in% names(data)) data$alpha[i] else 1
-          if (is.na(this_alpha) || !is.finite(this_alpha)) this_alpha <- 1
+        v_alpha <- if ("alpha" %in% names(data)) data$alpha else rep(1, nrow(data))
+        v_alpha[is.na(v_alpha) | !is.finite(v_alpha)] <- 1
 
+        v_look <- paste(v_icon, v_colour, v_alpha, sep = "|")
+        for (this_look in unique(v_look[has_icon])) {
+          i <- match(this_look, v_look)
           recolored <- recolor_icon_for_draw(
-            as.character(this_icon), this_color, this_alpha, dpi, stroke_width,
+            v_icon[i], v_colour[i], v_alpha[i], dpi, stroke_width,
             icon_path = icon_path
           )
-          if (!is.na(recolored)) data$image[i] <- recolored
+          if (!is.na(recolored)) {
+            data$image[has_icon & v_look == this_look] <- recolored
+          }
         }
       }
 
@@ -129,11 +154,141 @@ make_geom_pop_image <- function(parent_geom, dpi, stroke_width = NULL,
       # renders black on some magick/ImageMagick builds - see #380).
       data$colour <- NULL
 
-      ggplot2::ggproto_parent(parent_geom, self)$draw_panel(
-        data, panel_params, coord,
-        by = by, na.rm = na.rm, .fun = .fun, image_fun = image_fun,
-        hjust = hjust, nudge_x = nudge_x, nudge_y = nudge_y, asp = asp, ...
-      )
+      draw_icons <- function(df_icons) {
+        ggplot2::ggproto_parent(parent_geom, self)$draw_panel(
+          df_icons, panel_params, coord,
+          by = by, na.rm = na.rm, .fun = .fun, image_fun = image_fun,
+          hjust = hjust, nudge_x = nudge_x, nudge_y = nudge_y, asp = asp, ...
+        )
+      }
+
+      v_interactive_aes <- intersect(ggiraph_aes_names(), names(data))
+      if (length(v_interactive_aes) == 0L ||
+        !requireNamespace("ggiraph", quietly = TRUE)) {
+        return(draw_icons(data))
+      }
+
+      icon_attrs <- function(i) {
+        l_attrs <- as.list(data[i, v_interactive_aes, drop = FALSE])
+        l_attrs[!vapply(l_attrs, is.na, logical(1))]
+      }
+
+      grob_icons <- draw_icons(data)
+      is_row_aligned <- utils::packageVersion("ggimage") >= "0.3.3" &&
+        inherits(grob_icons, "gTree") &&
+        length(grob_icons$children) == nrow(data)
+
+      if (is_row_aligned) {
+        grob_icons$children[] <- lapply(seq_len(nrow(data)), function(i) {
+          interactive_icon_grob(grob_icons$children[[i]], icon_attrs(i))
+        })
+        return(grob_icons)
+      }
+
+      l_grobs <- lapply(seq_len(nrow(data)), function(i) {
+        interactive_icon_grob(draw_icons(data[i, , drop = FALSE]), icon_attrs(i))
+      })
+
+      grid::gTree(children = do.call(grid::gList, l_grobs))
     }
   )
+}
+
+# Interactive icons (ggiraph) -------------------------------------------------
+
+#' Names of the ggiraph interactive aesthetics the icon geoms pass through
+#'
+#' @return A character vector of aesthetic names.
+#' @keywords internal
+#' @noRd
+ggiraph_aes_names <- function() {
+  c(
+    "data_id", "tooltip", "onclick", "hover_css", "selected_css",
+    "tooltip_fill", "hover_nearest"
+  )
+}
+
+#' Attach ggiraph attributes to every raster in a grob tree
+#'
+#' Rebuilds each \code{rastergrob} found in \code{grob} as a
+#' \code{ggiraph::interactive_raster_grob()} with the same image, position and
+#' size, plus the interactive attributes in \code{l_attrs}. Other grobs are
+#' returned unchanged.
+#'
+#' @param grob A grid grob, usually the \code{gTree} one icon is drawn as.
+#' @param l_attrs Named list of interactive attributes for that icon.
+#' @param data_attr Optional SVG attribute that carries \code{data_id}.
+#'   \code{NULL} keeps ggiraph's default, \code{"data-id"}, used for plot
+#'   elements; legend keys use \code{"key-id"}.
+#'
+#' @return The grob, with its rasters made interactive.
+#' @keywords internal
+#' @noRd
+interactive_icon_grob <- function(grob, l_attrs, data_attr = NULL) {
+  if (length(l_attrs) == 0L) {
+    return(grob)
+  }
+
+  if (inherits(grob, "rastergrob")) {
+    l_raster_args <- list(
+      image = grob$raster,
+      x = grob$x,
+      y = grob$y,
+      width = grob$width,
+      height = grob$height,
+      just = grob$just,
+      hjust = grob$hjust,
+      vjust = grob$vjust,
+      interpolate = grob$interpolate,
+      name = grob$name,
+      gp = grob$gp,
+      vp = grob$vp
+    )
+    l_data_attr <- if (is.null(data_attr)) list() else list(data_attr = data_attr)
+    return(do.call(
+      ggiraph::interactive_raster_grob,
+      c(l_raster_args, l_attrs, l_data_attr)
+    ))
+  }
+
+  if (inherits(grob, "gTree")) {
+    grob$children[] <- lapply(
+      grob$children,
+      interactive_icon_grob,
+      l_attrs = l_attrs,
+      data_attr = data_attr
+    )
+  }
+
+  grob
+}
+
+#' Make an icon legend key interactive
+#'
+#' A ggiraph interactive scale, such as
+#' \code{ggiraph::scale_colour_manual_interactive()}, adds its attributes
+#' (\code{data_id}, \code{tooltip} and the others) to each legend key's data
+#' and expects the key drawing function to attach them, as ggiraph's own geoms
+#' do. This attaches them to the icon key's rasters under ggiraph's
+#' \code{key-id} attribute, so hovering or clicking the key works, and with
+#' \code{opts_hover(linked = TRUE)} highlights the icons that share its id.
+#' Keys without those attributes are returned unchanged.
+#'
+#' @param grob The key grob drawn by \code{draw_key_pop_image()}.
+#' @param key_data One-row data frame of the key's aesthetics.
+#'
+#' @return The grob, with its rasters made interactive when the key has
+#'   interactive attributes.
+#' @keywords internal
+#' @noRd
+interactive_key_grob <- function(grob, key_data) {
+  v_interactive_aes <- intersect(ggiraph_aes_names(), names(key_data))
+  if (length(v_interactive_aes) == 0L ||
+    !requireNamespace("ggiraph", quietly = TRUE)) {
+    return(grob)
+  }
+
+  l_attrs <- as.list(key_data[1, v_interactive_aes, drop = FALSE])
+  l_attrs <- l_attrs[!vapply(l_attrs, is.na, logical(1))]
+  interactive_icon_grob(grob, l_attrs, data_attr = "key-id")
 }

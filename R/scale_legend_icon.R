@@ -71,7 +71,7 @@ ggplot_add.ggpop_legend_icon <- function(object, plot, ...) {
 
 #' @export
 ggplot_add.ggpop_geom_pop <- function(object, plot, object_name, ...) {
-  # add the layer
+  object <- build_geom_pop(object, plot)
   plot <- plot + object$layer
 
   # Expose geom_pop's internally computed coordinates (x1, y1) so that
@@ -105,6 +105,19 @@ ggplot_add.ggpop_geom_pop <- function(object, plot, object_name, ...) {
   plot
 }
 
+
+#' @export
+#' @importFrom ggplot2 ggplot_add
+ggplot_add.ggpop_icon_point <- function(object, plot, object_name, ...) {
+  ggplot_add(build_geom_icon_point(object, plot), plot, object_name, ...)
+}
+
+#' @export
+print.ggpop_layer_spec <- function(x, ...) {
+  geom_name <- if (inherits(x, "ggpop_geom_pop")) "geom_pop" else "geom_icon_point"
+  cat("<", geom_name, "> layer, built when added to a ggplot with `+`.\n", sep = "")
+  invisible(x)
+}
 
 #' @export
 #' @importFrom ggplot2 ggplot_add

@@ -16,6 +16,9 @@ if (getRversion() >= "2.15.1") {
 # Map of build_id -> named character vector of legend icon mappings.
 .ggpop_env$legend_icon_map <- new.env(parent = emptyenv())
 
+# Session cache of measured icon silhouette areas, keyed by rendered PNG name.
+.ggpop_env$icon_area <- new.env(parent = emptyenv())
+
 .onLoad <- function(libname, pkgname) {
   # Suppress additional dplyr-generated variables used in legends.
   utils::globalVariables(c(".legend"))

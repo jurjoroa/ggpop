@@ -18,6 +18,7 @@ geom_icon_point(
   legend_icons = TRUE,
   stroke_width = NULL,
   icon_path = NULL,
+  equal_area = FALSE,
   ...
 )
 }
@@ -99,10 +100,20 @@ like a Font Awesome name. Defaults to \code{getOption("ggpop.icon_path")}.
 Monochrome SVGs (\code{fill="#000000"} or \code{currentColor}) are recoloured
 by the mapped colour. See \code{\link{ggpop_markers}}.}
 
+\item{equal_area}{Logical; if \code{TRUE}, each icon is scaled so that every icon
+covers the same area. By default every icon is fitted into the same square
+box, so a wide icon covers more area than a narrow one. The area is the
+icon's silhouette: its ink plus any holes the ink encloses, so an outline
+icon and its solid version are sized alike. The icon with the smallest
+area keeps its size and the others shrink to match it, in the chart and in
+the legend. Sizes mapped with \code{aes(size = ...)} are scaled the same way.}
+
 \item{...}{additional parameters}
 }
 \value{
-A ggplot layer.
+An object that adds an icon layer when added to a ggplot with \code{+}.
+The layer is built at that moment, from the plot it is added to, so the
+same \code{geom_icon_point()} call can be stored and reused across plots.
 }
 \description{
 Works exactly like geom_point(), but renders Font Awesome icons instead of dots.
@@ -119,6 +130,22 @@ geom_icon_point uses standard ggplot2 scatter plot aesthetics:
 \item \strong{alpha} - Transparency
 \item \strong{size} - Icon size
 }
+}
+
+\section{Interactive charts}{
+
+Map \pkg{ggiraph} aesthetics such as \code{tooltip}, \code{data_id} and \code{onclick} in
+\code{aes()}, then render the plot with \code{ggiraph::girafe(ggobj = p)}. Each icon
+carries its own row's values, and icons that share a \code{data_id} are
+highlighted and selected together. Icons are drawn as images, so style hover
+and selection with CSS that applies to images, such as \code{opacity} or
+\code{filter}; \code{fill} has no effect. A ggiraph interactive scale, such as
+\code{ggiraph::scale_colour_manual_interactive()}, makes the legend icons
+interactive too: with \code{opts_hover(linked = TRUE)} in \code{ggiraph::girafe()},
+hovering a legend icon highlights the icons that share its \code{data_id}. In
+Shiny, use \code{ggiraph::girafeOutput()} and read the selection from
+\verb{input$<id>_selected}, or use a plain
+\code{shiny::plotOutput()} with \code{shiny::nearPoints()} on your data.
 }
 
 \examples{
