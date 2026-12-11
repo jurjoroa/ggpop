@@ -452,6 +452,28 @@ testthat::test_that("geom_pop with seed produces reproducible results", {
   testthat::expect_equal(data1$y1, data2$y1)
 })
 
+testthat::test_that("geom_pop with seed leaves the caller's random-number stream untouched", {
+  df_pop <- data.frame(
+    sex = rep(c("M", "F"), each = 20),
+    icon = rep(c("male", "female"), each = 20),
+    stringsAsFactors = FALSE
+  )
+
+  set.seed(2024)
+  v_expected <- stats::runif(3)
+
+  set.seed(2024)
+  p <- ggplot2::ggplot() +
+    geom_pop(
+      data = df_pop,
+      ggplot2::aes(icon = icon, group = sex),
+      seed = 12345,
+      arrange = FALSE
+    )
+
+  testthat::expect_identical(stats::runif(3), v_expected)
+})
+
 testthat::test_that("geom_pop with different seeds produces different results", {
   df_pop <- data.frame(
     sex = rep(c("M", "F"), each = 20),
@@ -1435,7 +1457,8 @@ testthat::test_that("geom_pop", {
   p <- ggplot2::ggplot() +
     geom_pop(
       data = df,
-      ggplot2::aes(icon = icon, group = sex, color = sex)
+      ggplot2::aes(icon = icon, group = sex, color = sex),
+      seed = 6
     ) +
     ggplot2::theme_void()
 
@@ -1456,7 +1479,8 @@ testthat::test_that("scale_legend_icon()", {
   p <- ggplot2::ggplot() +
     geom_pop(
       data = df,
-      ggplot2::aes(icon = icon, group = sex, color = sex)
+      ggplot2::aes(icon = icon, group = sex, color = sex),
+      seed = 11
     ) +
     ggplot2::theme_void() +
     scale_legend_icon(size = 10)
@@ -1509,7 +1533,8 @@ testthat::test_that("show.legend = FALSE hides icon legend", {
       aes(icon = icon, group = type, color = type),
       size        = 1,
       dpi         = 50,
-      show.legend = FALSE
+      show.legend = FALSE,
+      seed        = 1
     ) +
     ggplot2::scale_color_manual(values = c("A" = "#E53935", "B" = "#1E88E5", "C" = "#43A047"))
 
@@ -1572,6 +1597,7 @@ testthat::test_that("alpha mapped", {
     fig   = p
   )
 })
+
 
 testthat::test_that("alpha=1 for all mapped", {
   df <- data.frame(

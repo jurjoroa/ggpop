@@ -51,6 +51,11 @@ handle_size_aesthetic_pop <- function(data,
 #' Randomizes row order when \code{arrange = FALSE}. If faceting is active,
 #' shuffles within each facet group.
 #'
+#' A \code{seed} applies to this shuffle only: the caller's random-number
+#' stream is restored on exit. Left reset, it made later random draws repeat,
+#' and \code{ggiraph::girafe()} then gave two charts built with the same seed
+#' the same SVG id, so the second chart on a page lost its hover and tooltips.
+#'
 #' @param data Data frame of plotting data.
 #' @param has_facet Logical; whether faceting is active.
 #' @param facet_col Character; facet column name.
@@ -63,6 +68,15 @@ handle_size_aesthetic_pop <- function(data,
 maybe_shuffle_pop_data <- function(data, has_facet, facet_col, arrange, seed) {
   if (!isTRUE(arrange)) {
     if (!is.null(seed)) {
+      global_seed <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+      on.exit(
+        if (is.null(global_seed)) {
+          rm(".Random.seed", envir = globalenv())
+        } else {
+          assign(".Random.seed", global_seed, envir = globalenv())
+        },
+        add = TRUE
+      )
       set.seed(seed)
     }
 

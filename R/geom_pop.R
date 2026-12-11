@@ -46,7 +46,9 @@
 #' @param group_var (Deprecated) Use \code{aes(group = ...)} instead.
 #' @param sample_size The total number of individuals (points) to draw.
 #' @param arrange Logical; if TRUE, output data is arranged by group.
-#' @param seed Optional numeric seed used only when \code{arrange = FALSE}.
+#' @param seed Optional numeric seed used only when \code{arrange = FALSE}. It
+#'   seeds the icon shuffle only and leaves the session's random-number stream
+#'   as it was.
 #' @param sum_var Optional variable to sum over instead of counting.
 #' @param facet Optional faceting variable. If provided, final plot must be faceted
 #'   with ggplot2 (use \code{validate_geom_pop_faceting(p)}).

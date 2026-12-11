@@ -102,7 +102,9 @@ SVG markers are recoloured by the mapped colour aesthetic.}
 
 \item{arrange}{Logical; if TRUE, output data is arranged by group.}
 
-\item{seed}{Optional numeric seed used only when \code{arrange = FALSE}.}
+\item{seed}{Optional numeric seed used only when \code{arrange = FALSE}. It
+seeds the icon shuffle only and leaves the session's random-number stream
+as it was.}
 
 \item{sum_var}{Optional variable to sum over instead of counting.}
 
