@@ -18,6 +18,7 @@ This release makes both geoms interactive through `ggiraph`, makes them safe to 
 - `geom_pop()` and `geom_icon_point()` drew every legend icon twice. ggplot2 passes a legend key's width and height, and each produced its own icon. With the default square keys the two copies overlapped exactly, so they went unnoticed, but a semi-transparent legend icon looked darker than the icons in the chart: one mapped to an alpha of 0.5 showed at 75% opacity. A wider key, set with `theme(legend.key.width = )`, got a second icon as wide as the key, so the legend icons overflowed and covered each other. SVG and `ggiraph` output also carried each legend image twice. Each key now draws one icon that fits the key's shorter side (#415).
 - `geom_pop()` and `geom_icon_point()` drew icons mapped to `alpha` with the transparency applied twice under `ggimage` 0.3.8: an icon mapped to 0.6 showed at 0.36, and one mapped to 0.3 at 0.09. The transparency is baked into each icon's image, and `ggimage` 0.3.8 began applying `alpha` again on top. Icons now draw at their mapped transparency with any `ggimage` version, the same as their legend keys (#415).
 - `geom_pop()` and `geom_icon_point()` stopped with `R: GeometryDoesNotContainImage` for an SVG icon whose shape fills its whole canvas in one colour, such as a plain square. Trimming the icon's transparent margin failed because there was none. Such an icon now keeps its full canvas, in the chart and in the legend, and every other icon draws exactly as before (#416).
+- `geom_pop()` and `geom_icon_point()` cropped an icon whose shape reaches the corners of its canvas to the wrong area. Trimming removed every edge that matched the corner colour, so an icon with a hole was cut down to the hole: a square-frame SVG drew blank, and Font Awesome's `square-full` drew as a hairline in the chart while its legend key showed the frame. Font Awesome's `firstdraft` also lost a quarter of its height, and `dochub` a one-pixel strip. Trimming now removes only transparent margin, in the chart and in the legend. The other 1,878 Font Awesome icons and the 16 bundled markers draw exactly as before (#420).
 
 ## Improvements
 
@@ -28,6 +29,7 @@ This release makes both geoms interactive through `ggiraph`, makes them safe to 
 - #415
 - #416
 - #419
+- #420
 
 ## Version
 
