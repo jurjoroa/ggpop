@@ -27,6 +27,7 @@
 
 testthat::skip_if_not_installed("ggplot2")
 testthat::skip_if_not_installed("grid")
+skip_if_no_coordinates()
 
 df_pop <- data.frame(
   type = rep(c("male", "female"), each = 50),

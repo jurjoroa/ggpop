@@ -16,7 +16,6 @@ testthat::skip_if_not_installed("dplyr")
 testthat::skip_if_not_installed("tidyr")
 testthat::skip_if_not_installed("purrr")
 testthat::skip_if_not_installed("rlang")
-testthat::skip_if_not_installed("stringr")
 
 # ******************************************************************************
 ## 01.01 Test dataframes -------------------------------------------------------
@@ -316,7 +315,7 @@ testthat::test_that("correct groups with 3 levels", {
   )
 
   testthat::expect_equal(length(unique(result$group)), 4)
-  testthat::expect_true(all(stringr::str_count(unique(result$group), "_") == 2))
+  testthat::expect_true(all(nchar(gsub("[^_]", "", unique(result$group))) == 2))
 })
 
 testthat::test_that("multiple high_group_var with 4 levels", {
@@ -359,7 +358,7 @@ testthat::test_that("correct groups with 4 levels", {
   )
 
   testthat::expect_equal(length(unique(result$group)), 16)
-  testthat::expect_true(all(stringr::str_count(unique(result$group), "_") == 3))
+  testthat::expect_true(all(nchar(gsub("[^_]", "", unique(result$group))) == 3))
 })
 
 testthat::test_that("multiple high_group_var with 5 levels", {
@@ -404,7 +403,7 @@ testthat::test_that("correct groups with 5 levels", {
   )
 
   testthat::expect_equal(length(unique(result$group)), 32)
-  testthat::expect_true(all(stringr::str_count(unique(result$group), "_") == 4))
+  testthat::expect_true(all(nchar(gsub("[^_]", "", unique(result$group))) == 4))
 })
 
 testthat::test_that("sample_size consistent across all levels", {

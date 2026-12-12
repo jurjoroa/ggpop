@@ -180,6 +180,8 @@ testthat::test_that("all bundled SVG markers render (snapshot)", {
 # ******************************************************************************
 
 testthat::test_that("SVG icons whose shape fills the whole canvas draw in both geoms and their legends", {
+  skip_if_no_coordinates()
+
   v_svg <- vapply(c(100L, 50L), function(side) {
     svg <- tempfile(fileext = ".svg")
     writeLines(

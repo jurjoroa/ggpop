@@ -17,6 +17,7 @@ testthat::skip_if_not_installed("ggplot2")
 testthat::skip_if_not_installed("dplyr")
 testthat::skip_if_not_installed("ggimage")
 testthat::skip_if_not_installed("fontawesome")
+skip_if_no_coordinates()
 
 
 expect_doppelganger <- function(title, fig, path = NULL, ...) {
@@ -1222,12 +1223,8 @@ testthat::test_that("dpi parameter controls actual PNG resolution", {
 
     # Check each generated PNG
     for (png_path in png_paths) {
-      # Read PNG metadata
-      img_info <- png::readPNG(png_path, info = TRUE)
-      img_attr <- attributes(img_info)
-
-      # Get actual dimensions
-      actual_height <- nrow(img_info)
+      img <- magick::image_read(png_path)
+      actual_height <- magick::image_info(img)$height
 
       # Expected height should match DPI (fontawesome::fa_png uses height parameter)
       expect_equal(
@@ -1247,7 +1244,7 @@ testthat::test_that("dpi parameter controls actual PNG resolution", {
       )
 
       # Verify the image has content (not all transparent/white)
-      pixel_values <- as.vector(img_info)
+      pixel_values <- as.vector(magick::image_data(img, "rgba"))
       expect_true(
         length(unique(pixel_values)) > 1,
         info = sprintf("PNG appears to be blank for DPI = %d", dpi_val)
