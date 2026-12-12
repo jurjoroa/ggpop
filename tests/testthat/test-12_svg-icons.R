@@ -177,21 +177,22 @@ testthat::test_that("all bundled SVG markers render (snapshot)", {
 })
 
 # ******************************************************************************
-# 05 SVG shapes that fill the whole canvas -------------------------------------
+# 05 SVG shapes that reach the canvas edges ------------------------------------
 # ******************************************************************************
 
-testthat::test_that("SVG icons whose shape fills the whole canvas draw in both geoms and their legends", {
+testthat::test_that("SVG icons whose shape reaches the canvas edges keep their whole shape in both geoms and their legends", {
   skip_if_no_coordinates()
 
-  v_svg <- vapply(c(100L, 50L), function(side) {
-    svg <- tempfile(fileext = ".svg")
-    writeLines(
-      sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %1$d %1$d"><rect width="%1$d" height="%1$d" fill="#000000"/></svg>', side),
-      svg
+  l_shape <- list(
+    square = list(
+      body = function(side) sprintf('<rect width="%1$d" height="%1$d" fill="#000000"/>', side),
+      opaque = 1
+    ),
+    frame = list(
+      body = function(side) sprintf('<path fill="#000000" fill-rule="evenodd" d="M0 0H%1$dV%1$dH0Z M%2$g %2$gV%3$gH%3$gV%2$gZ"/>', side, 0.3 * side, 0.7 * side),
+      opaque = 1 - 0.4^2
     )
-    svg
-  }, character(1))
-  df_square <- data.frame(x = c(1, 2), y = c(1, 1), group = c("a", "b"), icon = v_svg)
+  )
 
   find_rasters <- function(grob) {
     if (inherits(grob, "rastergrob")) {
@@ -210,11 +211,24 @@ testthat::test_that("SVG icons whose shape fills the whole canvas draw in both g
     }, numeric(1))
   }
 
-  p_pop <- ggplot2::ggplot(df_square, ggplot2::aes(icon = icon, colour = group)) +
-    geom_pop(size = 1, seed = 1)
-  p_point <- ggplot2::ggplot(df_square, ggplot2::aes(x, y, icon = icon, colour = group)) +
-    geom_icon_point(size = 2, equal_area = TRUE)
+  for (shape in names(l_shape)) {
+    v_svg <- vapply(c(100L, 50L), function(side) {
+      svg <- tempfile(fileext = ".svg")
+      writeLines(
+        sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %1$d %1$d">%2$s</svg>', side, l_shape[[shape]]$body(side)),
+        svg
+      )
+      svg
+    }, character(1))
+    df_icon <- data.frame(x = c(1, 2), y = c(1, 1), group = c("a", "b"), icon = v_svg)
 
-  testthat::expect_equal(opaque_share(p_pop), c(panel = 1, legend = 1))
-  testthat::expect_equal(opaque_share(p_point), c(panel = 1, legend = 1))
+    p_pop <- ggplot2::ggplot(df_icon, ggplot2::aes(icon = icon, colour = group)) +
+      geom_pop(size = 1, seed = 1)
+    p_point <- ggplot2::ggplot(df_icon, ggplot2::aes(x, y, icon = icon, colour = group)) +
+      geom_icon_point(size = 2, equal_area = TRUE)
+    v_expected <- c(panel = l_shape[[shape]]$opaque, legend = l_shape[[shape]]$opaque)
+
+    testthat::expect_equal(opaque_share(p_pop), v_expected, tolerance = 0.03, info = shape)
+    testthat::expect_equal(opaque_share(p_point), v_expected, tolerance = 0.03, info = shape)
+  }
 })
