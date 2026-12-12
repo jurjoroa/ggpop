@@ -11,11 +11,17 @@ handle_argument_swap <- function(mapping, data) {
 }
 
 #' Extract plot context and inherited mappings
+#'
+#' Builds the plot a ggpop layer is being added to, so its trained scales and
+#' plot-level mappings can be read. The plot comes from `ggplot_add()`; it is
+#' never looked up through `ggplot2::last_plot()`.
+#'
+#' @param plot The ggplot the layer is being added to.
 #' @keywords internal
 #' @noRd
-extract_plot_context <- function() {
+extract_plot_context <- function(plot) {
   plot_obj <- tryCatch(
-    ggplot2::ggplot_build(ggplot2::last_plot())$plot,
+    ggplot2::ggplot_build(plot)$plot,
     error = function(e) NULL
   )
 
@@ -32,7 +38,8 @@ extract_plot_context <- function() {
 #' @keywords internal
 #' @noRd
 validate_geom_icon_point <- function(data, dpi, size, missing_size, legend_icons,
-                                     extra_args, mapping_list, stroke_width = NULL) {
+                                     extra_args, mapping_list, stroke_width = NULL,
+                                     equal_area = FALSE) {
   validate_data_is_dataframe(data)
   validate_data_not_empty(data)
   validate_no_reserved_columns(data)
@@ -40,6 +47,7 @@ validate_geom_icon_point <- function(data, dpi, size, missing_size, legend_icons
   validate_size(size, missing_size)
   validate_stroke_width(stroke_width)
   validate_legend_icons(legend_icons)
+  validate_equal_area(equal_area)
   validate_no_image_aesthetic(mapping_list)
   # Note: stroke_width validation happens AFTER size calculation
   if ("alpha" %in% names(extra_args)) {

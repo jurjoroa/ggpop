@@ -12,6 +12,20 @@
 #' - **alpha** - Transparency
 #' - **size** - Icon size
 #'
+#' @section Interactive charts:
+#' Map \pkg{ggiraph} aesthetics such as `tooltip`, `data_id` and `onclick` in
+#' `aes()`, then render the plot with `ggiraph::girafe(ggobj = p)`. Each icon
+#' carries its own row's values, and icons that share a `data_id` are
+#' highlighted and selected together. Icons are drawn as images, so style hover
+#' and selection with CSS that applies to images, such as `opacity` or
+#' `filter`; `fill` has no effect. A ggiraph interactive scale, such as
+#' `ggiraph::scale_colour_manual_interactive()`, makes the legend icons
+#' interactive too: with `opts_hover(linked = TRUE)` in `ggiraph::girafe()`,
+#' hovering a legend icon highlights the icons that share its `data_id`. In
+#' Shiny, use `ggiraph::girafeOutput()` and read the selection from
+#' `input$<id>_selected`, or use a plain
+#' `shiny::plotOutput()` with `shiny::nearPoints()` on your data.
+#'
 #' @inheritParams ggplot2::layer
 #' @inheritParams ggimage::geom_image
 #' @param icon Default icon (default: NULL). Accepts a Font Awesome name, a
@@ -31,8 +45,17 @@
 #'   like a Font Awesome name. Defaults to \code{getOption("ggpop.icon_path")}.
 #'   Monochrome SVGs (\code{fill="#000000"} or \code{currentColor}) are recoloured
 #'   by the mapped colour. See \code{\link{ggpop_markers}}.
+#' @param equal_area Logical; if `TRUE`, each icon is scaled so that every icon
+#'   covers the same area. By default every icon is fitted into the same square
+#'   box, so a wide icon covers more area than a narrow one. The area is the
+#'   icon's silhouette: its ink plus any holes the ink encloses, so an outline
+#'   icon and its solid version are sized alike. The icon with the smallest
+#'   area keeps its size and the others shrink to match it, in the chart and in
+#'   the legend. Sizes mapped with `aes(size = ...)` are scaled the same way.
 #'
-#' @return A ggplot layer.
+#' @return An object that adds an icon layer when added to a ggplot with `+`.
+#'   The layer is built at that moment, from the plot it is added to, so the
+#'   same `geom_icon_point()` call can be stored and reused across plots.
 #'
 #' @examples
 #' \donttest{
@@ -61,27 +84,76 @@ geom_icon_point <- function(mapping = NULL, data = NULL, stat = "identity",
                             size = 1, dpi = 50, legend_icons = TRUE,
                             stroke_width = NULL,
                             icon_path = NULL,
+                            equal_area = FALSE,
                             ...) {
+  structure(
+    list(
+      mapping = mapping,
+      data = data,
+      stat = stat,
+      position = position,
+      na.rm = na.rm,
+      show.legend = show.legend,
+      inherit.aes = inherit.aes,
+      icon = icon,
+      size = size,
+      missing_size = missing(size),
+      dpi = dpi,
+      legend_icons = legend_icons,
+      stroke_width = stroke_width,
+      icon_path = icon_path,
+      equal_area = equal_area,
+      dots = list(...)
+    ),
+    class = c("ggpop_icon_point", "ggpop_layer_spec")
+  )
+}
+
+# Internal builders ----------------------------------------------------------
+
+#' Build the geom_icon_point layer for the plot it is being added to
+#'
+#' `geom_icon_point()` only records its arguments. The layer is built here,
+#' from `ggplot_add()`, so inherited data, mappings and scales come from the
+#' plot the layer joins and never from `ggplot2::last_plot()`, which may be an
+#' unrelated plot (another Shiny output, or any plot created in between).
+#'
+#' @param spec A `ggpop_icon_point` specification from `geom_icon_point()`.
+#' @param plot The ggplot the layer is being added to.
+#'
+#' @return A `ggpop_icon_point_layer` ggplot2 layer.
+#' @keywords internal
+#' @noRd
+build_geom_icon_point <- function(spec, plot) {
+  icon <- spec$icon
+  size <- spec$size
+  dpi <- spec$dpi
+  legend_icons <- spec$legend_icons
+  stroke_width <- spec$stroke_width
+  icon_path <- spec$icon_path
+  equal_area <- spec$equal_area
+  show.legend <- spec$show.legend
+
   # 01 Capture extra args + handle swapped inputs ----
 
-  extra_args <- list(...)
+  extra_args <- spec$dots
 
-  swapped <- handle_argument_swap(mapping, data)
+  swapped <- handle_argument_swap(spec$mapping, spec$data)
   mapping <- swapped$mapping
   data <- swapped$data
 
   # 02 Extract plot context + inherited mappings ----
 
-  context <- extract_plot_context()
+  context <- extract_plot_context(plot)
   plot_obj <- context$plot_obj
   inherited_mapping_list <- context$inherited_mappings
 
   # 03 Track user-provided size + inherit data if missing ----
 
-  .missing_size <- missing(size)
+  .missing_size <- spec$missing_size
 
   if (is.null(data)) {
-    data <- ggplot2::ggplot_build(ggplot2::last_plot())$plot$data
+    data <- plot$data
   }
 
   # 04 Prepare mappings + validate inputs ----
@@ -96,7 +168,7 @@ geom_icon_point <- function(mapping = NULL, data = NULL, stat = "identity",
 
   validate_geom_icon_point(
     data, dpi, size, .missing_size, legend_icons, extra_args, mapping_list,
-    stroke_width
+    stroke_width, equal_area
   )
 
 
@@ -135,6 +207,9 @@ geom_icon_point <- function(mapping = NULL, data = NULL, stat = "identity",
   # 08 Generate icon images  ----
 
   data <- add_icon_images(data, dpi, stroke_width, icon_path = icon_path)
+
+  area_result <- equalize_icon_area(data, equal_area, stroke_width, icon_path)
+  data <- area_result$data
 
 
   # 09 Legend setup + warnings ----
@@ -185,18 +260,23 @@ geom_icon_point <- function(mapping = NULL, data = NULL, stat = "identity",
   mapping_list[["icon"]] <- as.name("icon")
   final_mapping <- do.call(ggplot2::aes, mapping_list)
 
-  ggpop_layer <- ggimage::geom_image(
-    mapping      = final_mapping,
-    data         = data,
-    size         = data$icon_size,
-    stat         = stat,
-    position     = position,
-    na.rm        = na.rm,
-    inherit.aes  = inherit.aes,
-    by           = "width",
-    asp          = 1,
-    key_glyph    = if (legend_icons) key_glyph_icon_point else ggplot2::draw_key_point,
-    ...
+  ggpop_layer <- do.call(
+    ggimage::geom_image,
+    c(
+      list(
+        mapping      = final_mapping,
+        data         = data,
+        size         = data$icon_size,
+        stat         = spec$stat,
+        position     = spec$position,
+        na.rm        = spec$na.rm,
+        inherit.aes  = spec$inherit.aes,
+        by           = "width",
+        asp          = 1,
+        key_glyph    = if (legend_icons) key_glyph_icon_point else ggplot2::draw_key_point
+      ),
+      extra_args
+    )
   )
 
 
@@ -233,6 +313,7 @@ geom_icon_point <- function(mapping = NULL, data = NULL, stat = "identity",
   ggpop_layer$geom_params$stroke_width <- stroke_width
   ggpop_layer$geom_params$alpha_by_legend <- alpha_by_legend
   ggpop_layer$geom_params$icon_path <- icon_path
+  ggpop_layer$geom_params$icon_scale <- area_result$icon_scale
 
   ggpop_layer$ggpop_layer_type <- "icon_point"
   ggpop_layer$ggpop_legend_icons <- isTRUE(legend_icons)

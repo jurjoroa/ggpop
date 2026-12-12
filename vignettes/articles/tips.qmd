@@ -800,3 +800,64 @@ suppressWarnings(
          subtitle = "Paltiel et al. (2006) Ann Intern Med -- High-risk population")
 )
 ```
+
+<div style="line-height: 0.6;"><br></div>
+
+---
+
+## Tip 14 -- Use `equal_area = TRUE` when icons have different shapes
+
+Every icon is fitted into the same square box. A wide icon fills more of that box than a narrow one, so its group looks larger than its count. Women are 55% of the people in both charts below. In the first, their solid `user` icons take about 68% of the drawn pixels. In the second, `equal_area = TRUE` scales each icon to the same area and that share returns to 55%.
+
+::: {.callout-tip}
+## Key rules
+- The area is the icon's silhouette: its ink plus any holes the ink encloses. An outline icon and its solid version get the same size.
+- The icon with the smallest area keeps its size and the others shrink to match it. Raise `size` if the chart looks sparse.
+- The legend keys are scaled the same way.
+- A short name such as `"user"` draws the outline version when Font Awesome has both. Write `"fas fa-user"` for the solid one, so both groups carry the same visual weight.
+- One very thin icon, such as `minus`, makes every other icon small. Equal area suits icons of a broadly similar build.
+:::
+
+```{r}
+#| label: tip16
+#| layout-ncol: 2
+#| fig-width: 7
+#| fig-height: 7
+#| message: false
+#| warning: false
+#| dev: png
+#| dev-args: !expr list(bg = "transparent")
+
+df_tip16 <- data.frame(
+  sex  = c(rep("Women", 55), rep("Men", 45)),
+  icon = c(rep("fas fa-user", 55), rep("person", 45)),
+  stringsAsFactors = FALSE
+)
+
+p_tip16 <- ggplot(data = df_tip16, aes(icon = icon, color = sex)) +
+  scale_color_manual(values = c("Women" = "#D1495B", "Men" = "#00798C")) +
+  theme_pop() +
+  theme(plot.title = element_text(color = "white"),
+        plot.subtitle = element_text(color = "white"),
+        legend.text = element_text(color = "white"),
+        legend.title = element_text(color = "white"),
+        legend.position = "bottom")
+
+p_tip16 +
+  geom_pop(size = 2, dpi = 100, seed = 14) +
+  scale_legend_icon(size = 8) +
+  labs(
+    title    = "Default: every icon fills the same box",
+    subtitle = "Women are 55% of the people and 68% of the pixels",
+    color    = "Sex"
+  )
+
+p_tip16 +
+  geom_pop(size = 2, dpi = 100, seed = 14, equal_area = TRUE) +
+  scale_legend_icon(size = 8) +
+  labs(
+    title    = "equal_area = TRUE: every icon covers the same area",
+    subtitle = "Women are 55% of the people and 55% of the pixels",
+    color    = "Sex"
+  )
+```

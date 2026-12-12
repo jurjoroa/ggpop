@@ -452,6 +452,28 @@ testthat::test_that("geom_pop with seed produces reproducible results", {
   testthat::expect_equal(data1$y1, data2$y1)
 })
 
+testthat::test_that("geom_pop with seed leaves the caller's random-number stream untouched", {
+  df_pop <- data.frame(
+    sex = rep(c("M", "F"), each = 20),
+    icon = rep(c("male", "female"), each = 20),
+    stringsAsFactors = FALSE
+  )
+
+  set.seed(2024)
+  v_expected <- stats::runif(3)
+
+  set.seed(2024)
+  p <- ggplot2::ggplot() +
+    geom_pop(
+      data = df_pop,
+      ggplot2::aes(icon = icon, group = sex),
+      seed = 12345,
+      arrange = FALSE
+    )
+
+  testthat::expect_identical(stats::runif(3), v_expected)
+})
+
 testthat::test_that("geom_pop with different seeds produces different results", {
   df_pop <- data.frame(
     sex = rep(c("M", "F"), each = 20),
@@ -1435,7 +1457,8 @@ testthat::test_that("geom_pop", {
   p <- ggplot2::ggplot() +
     geom_pop(
       data = df,
-      ggplot2::aes(icon = icon, group = sex, color = sex)
+      ggplot2::aes(icon = icon, group = sex, color = sex),
+      seed = 6
     ) +
     ggplot2::theme_void()
 
@@ -1456,7 +1479,8 @@ testthat::test_that("scale_legend_icon()", {
   p <- ggplot2::ggplot() +
     geom_pop(
       data = df,
-      ggplot2::aes(icon = icon, group = sex, color = sex)
+      ggplot2::aes(icon = icon, group = sex, color = sex),
+      seed = 11
     ) +
     ggplot2::theme_void() +
     scale_legend_icon(size = 10)
@@ -1509,7 +1533,8 @@ testthat::test_that("show.legend = FALSE hides icon legend", {
       aes(icon = icon, group = type, color = type),
       size        = 1,
       dpi         = 50,
-      show.legend = FALSE
+      show.legend = FALSE,
+      seed        = 1
     ) +
     ggplot2::scale_color_manual(values = c("A" = "#E53935", "B" = "#1E88E5", "C" = "#43A047"))
 
@@ -1571,6 +1596,33 @@ testthat::test_that("alpha mapped", {
     title = "geom_pop alpha mapped",
     fig   = p
   )
+})
+
+
+testthat::test_that("a mapped alpha reaches each drawn icon once", {
+  df_alpha <- data.frame(
+    status = c("Recovered", "Improving", "No change"),
+    icon = c("circle", "square", "minus"),
+    opacity = c(1, 0.6, 0.3)
+  )
+  p <- ggplot2::ggplot(df_alpha, ggplot2::aes(icon = icon, color = status, alpha = opacity)) +
+    geom_pop(size = 1, dpi = 50, seed = 1) +
+    ggplot2::theme(legend.position = "none")
+
+  find_rasters <- function(grob) {
+    if (inherits(grob, "rastergrob")) {
+      return(list(grob))
+    }
+    l_children <- if (inherits(grob, "gtable")) grob$grobs else if (inherits(grob, "gTree")) grob$children else list()
+    do.call(c, lapply(l_children, find_rasters))
+  }
+  v_top_alpha <- vapply(
+    find_rasters(ggplot2::ggplotGrob(p)),
+    function(grob_raster) max(grDevices::col2rgb(as.character(grob_raster$raster), alpha = TRUE)[4, ]),
+    numeric(1)
+  )
+
+  testthat::expect_equal(sort(unname(v_top_alpha)) / 255, c(0.3, 0.6, 1), tolerance = 0.01)
 })
 
 testthat::test_that("alpha=1 for all mapped", {

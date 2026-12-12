@@ -36,11 +36,14 @@ Suggests:
     cowplot,
     ggforce,
     gganimate,
+    ggiraph,
     ggrepel,
     ggtext,
     scales,
     reactable,
-    patchwork
+    patchwork,
+    shiny,
+    vdiffr
 Config/Needs/website: sf, geofacet, ggtext, quarto, kcuilla/reactablefmtr
 Config/testthat/edition: 3
 Depends:

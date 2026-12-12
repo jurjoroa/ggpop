@@ -14,6 +14,24 @@
 #'   \item \strong{size}: icon size (mapped or fixed)
 #' }
 #'
+#' @section Interactive charts:
+#' Map \pkg{ggiraph} aesthetics such as \code{tooltip}, \code{data_id} and
+#' \code{onclick} in \code{aes()}, then render the plot with
+#' \code{ggiraph::girafe(ggobj = p)}. Each icon carries its own row's values,
+#' and icons that share a \code{data_id} are highlighted and selected together.
+#' Icons are drawn as images, so style hover and selection with CSS that applies
+#' to images, such as \code{opacity} or \code{filter}; \code{fill} has no
+#' effect. A \pkg{ggiraph} interactive scale, such as
+#' \code{ggiraph::scale_colour_manual_interactive()}, makes the legend icons
+#' interactive too: with \code{opts_hover(linked = TRUE)} in
+#' \code{ggiraph::girafe()}, hovering a legend icon highlights the icons that
+#' share its \code{data_id}. In Shiny, use \code{ggiraph::girafeOutput()} and
+#' read the selection from \code{input$<id>_selected}. A plain
+#' \code{shiny::plotOutput()} also
+#' works: pass the plot's \code{$data} to \code{shiny::nearPoints()}. A runnable
+#' app ships in
+#' \code{system.file("shiny-examples", "interactive-population", package = "ggpop")}.
+#'
 #' @inheritParams ggplot2::layer
 #' @inheritParams ggimage::geom_image
 #' @inheritParams fontawesome::fa
@@ -28,7 +46,9 @@
 #' @param group_var (Deprecated) Use \code{aes(group = ...)} instead.
 #' @param sample_size The total number of individuals (points) to draw.
 #' @param arrange Logical; if TRUE, output data is arranged by group.
-#' @param seed Optional numeric seed used only when \code{arrange = FALSE}.
+#' @param seed Optional numeric seed used only when \code{arrange = FALSE}. It
+#'   seeds the icon shuffle only and leaves the session's random-number stream
+#'   as it was.
 #' @param sum_var Optional variable to sum over instead of counting.
 #' @param facet Optional faceting variable. If provided, final plot must be faceted
 #'   with ggplot2 (use \code{validate_geom_pop_faceting(p)}).
@@ -39,8 +59,18 @@
 #'   like a Font Awesome name. Defaults to \code{getOption("ggpop.icon_path")}.
 #'   Monochrome SVGs (\code{fill="#000000"} or \code{currentColor}) are recoloured
 #'   by the mapped colour. See \code{\link{ggpop_markers}}.
+#' @param equal_area Logical; if \code{TRUE}, each icon is scaled so that every
+#'   icon covers the same area. By default every icon is fitted into the same
+#'   square box, so a wide icon covers more area than a narrow one and its
+#'   group looks larger than its count. The area is the icon's silhouette: its
+#'   ink plus any holes the ink encloses, so an outline icon and its solid
+#'   version are sized alike. The icon with the smallest area keeps its size
+#'   and the others shrink to match it, in the chart and in the legend.
 #'
-#' @return A ggplot layer that renders a circular population chart with icons.
+#' @return An object that adds a circular population chart layer when added to
+#'   a ggplot with \code{+}. The layer is built at that moment, from the plot
+#'   it is added to, so the same \code{geom_pop()} call can be stored and
+#'   reused across plots.
 #'
 #' @seealso
 #'   \code{\link{geom_icon_point}}, \code{\link{process_data}},
@@ -65,7 +95,7 @@
 #' }
 #'
 #' @import dplyr
-#' @importFrom ggplot2 aes ggplot_build last_plot draw_key_point
+#' @importFrom ggplot2 aes ggplot_build draw_key_point
 #' @importFrom rlang enexpr is_missing is_null is_symbol is_string as_name get_expr
 #' @export
 geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
@@ -80,17 +110,73 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
                      legend_icons = TRUE,
                      stroke_width = NULL,
                      icon_path = NULL,
+                     equal_area = FALSE,
                      ...) {
+  structure(
+    list(
+      mapping = mapping,
+      data = data,
+      stat = stat,
+      position = position,
+      na.rm = na.rm,
+      show.legend = show.legend,
+      inherit.aes = inherit.aes,
+      icon = icon,
+      arrange = arrange,
+      seed = seed,
+      facet_expr = rlang::enexpr(facet),
+      size = size,
+      missing_size = missing(size),
+      dpi = dpi,
+      legend_icons = legend_icons,
+      stroke_width = stroke_width,
+      icon_path = icon_path,
+      equal_area = equal_area,
+      dots = list(...)
+    ),
+    class = c("ggpop_geom_pop", "ggpop_layer_spec")
+  )
+}
+
+# Internal builders ----------------------------------------------------------
+
+#' Build the geom_pop layer for the plot it is being added to
+#'
+#' `geom_pop()` only records its arguments. The layer is built here, from
+#' `ggplot_add()`, so inherited data, mappings, facets and scales come from the
+#' plot the layer joins and never from `ggplot2::last_plot()`, which may be an
+#' unrelated plot (another Shiny output, or any plot created in between).
+#'
+#' @param spec A `ggpop_geom_pop` specification from `geom_pop()`.
+#' @param plot The ggplot the layer is being added to.
+#'
+#' @return A list with `layer`, `facet_col`, `df_pop` and `has_alpha_mapping`.
+#' @keywords internal
+#' @noRd
+build_geom_pop <- function(spec, plot) {
+  mapping <- spec$mapping
+  data <- spec$data
+  icon <- spec$icon
+  arrange <- spec$arrange
+  seed <- spec$seed
+  size <- spec$size
+  dpi <- spec$dpi
+  legend_icons <- spec$legend_icons
+  stroke_width <- spec$stroke_width
+  icon_path <- spec$icon_path
+  equal_area <- spec$equal_area
+  dots <- spec$dots
+
   # 01 Setup: plot context + inherited mappings ----
 
-  context <- extract_plot_context()
+  context <- extract_plot_context(plot)
   plot_obj <- context$plot_obj
   inherited_mapping_list <- context$inherited_mappings
 
-  .missing_size <- missing(size)
+  .missing_size <- spec$missing_size
 
   if (is.null(data)) {
-    data <- ggplot2::ggplot_build(ggplot2::last_plot())$plot$data
+    data <- plot$data
   }
 
   # 02 Validation: layer + data ----
@@ -101,8 +187,6 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
   validate_no_reserved_columns(data)
 
   # 03 Validation: parameters ----
-
-  dots <- list(...)
 
   if ("alpha" %in% names(dots)) {
     validate_alpha_parameter(dots$alpha)
@@ -116,12 +200,13 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
     arrange = arrange,
     legend_icons = legend_icons,
     seed = seed,
-    dots = dots
+    dots = dots,
+    equal_area = equal_area
   )
 
   # 04 Faceting: infer + validate ----
 
-  facet_expr <- rlang::enexpr(facet)
+  facet_expr <- spec$facet_expr
   facet_info <- resolve_facet_info(plot_obj, facet_expr)
   has_facet <- facet_info$has_facet
   facet_col <- facet_info$facet_col
@@ -237,6 +322,9 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
 
   df_final <- add_icon_images(df_final, dpi, stroke_width, icon_path = icon_path)
 
+  area_result <- equalize_icon_area(df_final, equal_area, stroke_width, icon_path)
+  df_final <- area_result$data
+
   # 15 Legend setup (shared) ----
 
   legend_var <- detect_legend_variable(combined_mapping, df_final)
@@ -275,7 +363,8 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
   # 16 Legend key glyph: custom icon rendering ----
 
   key_glyph_pop <- make_pop_key_glyph(icon_by_legend, plot_obj, stroke_width, alpha_by_legend,
-                                      icon_path = icon_path)
+                                      icon_path = icon_path,
+                                      icon_scale = area_result$icon_scale)
 
   # 17 Final mapping + layer construction ----
 
@@ -295,18 +384,23 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
     ggplot2::draw_key_point(data, params, size)
   }
 
-  layer_out <- ggimage::geom_image(
-    mapping      = final_mapping,
-    data         = df_final,
-    size         = size_internal,
-    stat         = stat,
-    position     = position,
-    na.rm        = na.rm,
-    inherit.aes  = inherit.aes,
-    by           = "width",
-    asp          = 1,
-    key_glyph    = if (legend_icons) key_glyph_pop else key_fn,
-    ...
+  layer_out <- do.call(
+    ggimage::geom_image,
+    c(
+      list(
+        mapping      = final_mapping,
+        data         = df_final,
+        size         = size_internal,
+        stat         = spec$stat,
+        position     = spec$position,
+        na.rm        = spec$na.rm,
+        inherit.aes  = spec$inherit.aes,
+        by           = "width",
+        asp          = 1,
+        key_glyph    = if (legend_icons) key_glyph_pop else key_fn
+      ),
+      dots
+    )
   )
 
   # 18 Return layer + facet metadata ----
@@ -317,13 +411,14 @@ geom_pop <- function(mapping = NULL, data = NULL, stat = "identity",
 
   # ggimage::geom_image() does not honour show.legend, so we set it directly
   # on the layer object — ggplot2 reads this field during legend construction.
-  layer_out$show.legend <- show.legend
+  layer_out$show.legend <- spec$show.legend
 
   layer_out$params$.ggpop_facet <- if (.facet_explicit) facet_col else NULL
 
-  structure(
-    list(layer = layer_out, facet_col = if (.facet_explicit) facet_col else NULL,
-         df_pop = df_final, has_alpha_mapping = !is.null(alpha_by_legend)),
-    class = "ggpop_geom_pop"
+  list(
+    layer = layer_out,
+    facet_col = if (.facet_explicit) facet_col else NULL,
+    df_pop = df_final,
+    has_alpha_mapping = !is.null(alpha_by_legend)
   )
 }

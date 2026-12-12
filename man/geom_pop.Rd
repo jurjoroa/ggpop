@@ -24,6 +24,7 @@ geom_pop(
   legend_icons = TRUE,
   stroke_width = NULL,
   icon_path = NULL,
+  equal_area = FALSE,
   ...
 )
 }
@@ -101,7 +102,9 @@ SVG markers are recoloured by the mapped colour aesthetic.}
 
 \item{arrange}{Logical; if TRUE, output data is arranged by group.}
 
-\item{seed}{Optional numeric seed used only when \code{arrange = FALSE}.}
+\item{seed}{Optional numeric seed used only when \code{arrange = FALSE}. It
+seeds the icon shuffle only and leaves the session's random-number stream
+as it was.}
 
 \item{sum_var}{Optional variable to sum over instead of counting.}
 
@@ -123,10 +126,21 @@ like a Font Awesome name. Defaults to \code{getOption("ggpop.icon_path")}.
 Monochrome SVGs (\code{fill="#000000"} or \code{currentColor}) are recoloured
 by the mapped colour. See \code{\link{ggpop_markers}}.}
 
+\item{equal_area}{Logical; if \code{TRUE}, each icon is scaled so that every
+icon covers the same area. By default every icon is fitted into the same
+square box, so a wide icon covers more area than a narrow one and its
+group looks larger than its count. The area is the icon's silhouette: its
+ink plus any holes the ink encloses, so an outline icon and its solid
+version are sized alike. The icon with the smallest area keeps its size
+and the others shrink to match it, in the chart and in the legend.}
+
 \item{...}{additional parameters}
 }
 \value{
-A ggplot layer that renders a circular population chart with icons.
+An object that adds a circular population chart layer when added to
+a ggplot with \code{+}. The layer is built at that moment, from the plot
+it is added to, so the same \code{geom_pop()} call can be stored and
+reused across plots.
 }
 \description{
 Draws a circular representative population chart based on group proportions,
@@ -143,6 +157,26 @@ geom_pop understands the following aesthetics:
 \item \strong{alpha}: transparency (must be mapped)
 \item \strong{size}: icon size (mapped or fixed)
 }
+}
+
+\section{Interactive charts}{
+
+Map \pkg{ggiraph} aesthetics such as \code{tooltip}, \code{data_id} and
+\code{onclick} in \code{aes()}, then render the plot with
+\code{ggiraph::girafe(ggobj = p)}. Each icon carries its own row's values,
+and icons that share a \code{data_id} are highlighted and selected together.
+Icons are drawn as images, so style hover and selection with CSS that applies
+to images, such as \code{opacity} or \code{filter}; \code{fill} has no
+effect. A \pkg{ggiraph} interactive scale, such as
+\code{ggiraph::scale_colour_manual_interactive()}, makes the legend icons
+interactive too: with \code{opts_hover(linked = TRUE)} in
+\code{ggiraph::girafe()}, hovering a legend icon highlights the icons that
+share its \code{data_id}. In Shiny, use \code{ggiraph::girafeOutput()} and
+read the selection from \code{input$<id>_selected}. A plain
+\code{shiny::plotOutput()} also
+works: pass the plot's \code{$data} to \code{shiny::nearPoints()}. A runnable
+app ships in
+\code{system.file("shiny-examples", "interactive-population", package = "ggpop")}.
 }
 
 \examples{

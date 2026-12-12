@@ -164,8 +164,9 @@ key_glyph_icon_point <- function(
 
   stroke_width <- params$stroke_width
 
-  draw_key_pop_image(key_data, params, size, stroke_width = stroke_width,
-    icon_path = params$icon_path)
+  grob_key <- draw_key_pop_image(key_data, params, size, stroke_width = stroke_width,
+    icon_path = params$icon_path, icon_scale = params$icon_scale)
+  interactive_key_grob(grob_key, key_data)
 }
 
 #' Key drawing function for population-based image keys
@@ -191,8 +192,14 @@ key_glyph_icon_point <- function(
 #'   Must include: `icon` and either `colour` or `color`.
 #'   Optional: `alpha`.
 #' @param params A list of additional parameters supplied to the geom.
-#' @param size The width and height of the key in mm (from theme legend.key.size).
+#' @param size The key's width and height in mm, as ggplot2 passes them. The
+#'   icon fits the smaller of the two: sizing it by both drew every legend icon
+#'   twice, stacked, and a non-square key got one icon per side.
 #' @param stroke_width Numeric. Width of icon outline in pixels. If NULL or 0, no outline is drawn.
+#' @param icon_scale Optional named numeric vector of size multipliers by icon,
+#'   from `equalize_icon_area()`. When given, each key icon is trimmed to its
+#'   artwork and scaled by its multiplier, so the legend matches a chart drawn
+#'   with `equal_area = TRUE`.
 #' @param cache_dir Directory to cache rendered icons (default: tempdir()/ggpop-legend-icons).
 #' @param png_px Integer. PNG size in pixels used for icon rendering.
 #' @param max_fill Numeric in (0, 1]. Fraction of legend cell occupied by the icon.
@@ -212,6 +219,7 @@ draw_key_pop_image <- function(
   size,
   stroke_width = NULL,
   icon_path = NULL,
+  icon_scale = NULL,
   cache_dir = file.path(tempdir(), "ggpop-legend-icons"),
   png_px = 480L,
   max_fill = 0.9,
@@ -245,7 +253,7 @@ draw_key_pop_image <- function(
     }
   )
 
-  target_size_mm <- key_size_mm * max_fill
+  target_size_mm <- min(key_size_mm) * max_fill
 
   # Create grobs for each icon
   grobs <- lapply(seq_along(data$colour), function(i) {
@@ -369,6 +377,13 @@ draw_key_pop_image <- function(
       ras <- as.raster(img)
     }
 
+    icon_size_mm <- target_size_mm
+    if (!is.null(icon_scale) && this_icon %in% names(icon_scale)) {
+      img <- magick::image_trim(img)
+      ras <- as.raster(img)
+      icon_size_mm <- target_size_mm * icon_scale[[this_icon]]
+    }
+
     # Smart size calculation based on aspect ratio
     # Use absolute mm units based on the theme's legend.key.size
     img_info <- magick::image_info(img)
@@ -376,16 +391,16 @@ draw_key_pop_image <- function(
 
     if (aspect_ratio > 1) {
       # Wide icon: constrain width, scale height
-      icon_width <- grid::unit(target_size_mm, "mm")
-      icon_height <- grid::unit(target_size_mm / aspect_ratio, "mm")
+      icon_width <- grid::unit(icon_size_mm, "mm")
+      icon_height <- grid::unit(icon_size_mm / aspect_ratio, "mm")
     } else if (aspect_ratio < 1) {
       # Tall icon: constrain height, scale width
-      icon_height <- grid::unit(target_size_mm, "mm")
-      icon_width <- grid::unit(target_size_mm * aspect_ratio, "mm")
+      icon_height <- grid::unit(icon_size_mm, "mm")
+      icon_width <- grid::unit(icon_size_mm * aspect_ratio, "mm")
     } else {
       # Square icon
-      icon_width <- grid::unit(target_size_mm, "mm")
-      icon_height <- grid::unit(target_size_mm, "mm")
+      icon_width <- grid::unit(icon_size_mm, "mm")
+      icon_height <- grid::unit(icon_size_mm, "mm")
     }
 
     grid::rasterGrob(

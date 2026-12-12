@@ -21,6 +21,19 @@ The file is cached in a directory specific to the package, which is determined
 using \code{\link[tools]{R_user_dir}}. If the dataset is already cached, it will
 be loaded directly from the cache instead of downloading again.
 }
+\section{Running without internet access}{
+
+A Shiny server, a container or a locked-down machine may not be able to
+reach GitHub. Set \code{options(ggpop.cache_dir = "<folder>")} to choose the
+folder the file is read from and saved to. Download
+\code{df_coordinates_final_10_1000.rda} once, ship it in that folder (for
+example inside your Shiny app directory), and \code{geom_pop()} never needs
+the network. If the download fails or does not return the data, the function
+stops with an error of class \code{ggpop_download_error} that names the file
+and this option, and caches nothing. A cached file that cannot be read is
+removed and downloaded again.
+}
+
 \examples{
 \donttest{
 df <- fetch_df_coordinates()

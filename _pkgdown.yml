@@ -198,6 +198,10 @@ articles:
     desc: "Customize your plots with themes, colors, legend options, and stroke."
     contents:
       - articles/themes-customization
+  - title: "Interactive Charts & Shiny"
+    desc: "Tooltips, hover and click selection with ggiraph, and using both geoms in Shiny apps."
+    contents:
+      - articles/interactive-charts
   - title: "Examples"
     desc: "Ready-to-use examples for both geoms."
     contents:
