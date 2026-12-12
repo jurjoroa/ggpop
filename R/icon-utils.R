@@ -97,7 +97,11 @@ generate_icon_cache_path <- function(icon,
 #' \code{magick::image_trim()} stops with \code{GeometryDoesNotContainImage}
 #' when an image is a single colour, which is how an SVG whose shape fills its
 #' whole canvas renders (#416). Such an icon has no margin to remove, so it
-#' keeps its full canvas. Any other error still stops.
+#' keeps its full canvas. Builds word that error differently: the CRAN macOS
+#' build gives the tag, while Ubuntu's ImageMagick 6 translates it to
+#' "geometry does not contain image". Every wording names
+#' \code{GetImageBoundingBox}, the function that raises it, so the error is
+#' matched on that name or either wording. Any other error still stops.
 #'
 #' @param img A \code{magick-image}.
 #'
@@ -108,7 +112,12 @@ trim_icon_margin <- function(img) {
   tryCatch(
     magick::image_trim(img),
     error = function(e) {
-      if (!grepl("GeometryDoesNotContainImage", conditionMessage(e), fixed = TRUE)) {
+      is_empty_trim <- grepl(
+        "GetImageBoundingBox|geometry ?does ?not ?contain ?image",
+        conditionMessage(e),
+        ignore.case = TRUE
+      )
+      if (!is_empty_trim) {
         stop(e)
       }
       img
