@@ -92,25 +92,29 @@ generate_icon_cache_path <- function(icon,
   file.path(cache_dir, paste0(paste(cache_parts, collapse = "_"), ".png"))
 }
 
-#' Trim an icon's transparent margin, keeping a one-colour icon whole
+#' Trim an icon's transparent margin
 #'
-#' \code{magick::image_trim()} stops with \code{GeometryDoesNotContainImage}
-#' when an image is a single colour, which is how an SVG whose shape fills its
-#' whole canvas renders (#416). Such an icon has no margin to remove, so it
-#' keeps its full canvas. Builds word that error differently: the CRAN macOS
-#' build gives the tag, while Ubuntu's ImageMagick 6 translates it to
-#' "geometry does not contain image". Every wording names
+#' \code{magick::image_trim()} removes the edges that match the corner colour,
+#' so an icon whose shape reaches the corners was cropped to an inner hole or
+#' lost part of its shape (#420). A 1-pixel transparent border makes every
+#' corner transparent, so only transparent margin is removed, and an icon that
+#' fills its whole canvas keeps it (#416). A fully transparent icon has nothing
+#' to trim: \code{image_trim()} stops, and the icon is returned unchanged.
+#' Builds word that error differently: the CRAN macOS build gives the tag
+#' \code{GeometryDoesNotContainImage}, while Ubuntu's ImageMagick 6 translates
+#' it to "geometry does not contain image". Every wording names
 #' \code{GetImageBoundingBox}, the function that raises it, so the error is
 #' matched on that name or either wording. Any other error still stops.
 #'
 #' @param img A \code{magick-image}.
 #'
-#' @return The trimmed image, or \code{img} unchanged when it is one colour.
+#' @return The trimmed image, or \code{img} unchanged when it is fully
+#'   transparent.
 #' @keywords internal
 #' @noRd
 trim_icon_margin <- function(img) {
   tryCatch(
-    magick::image_trim(img),
+    magick::image_trim(magick::image_border(img, "none", "1x1")),
     error = function(e) {
       is_empty_trim <- grepl(
         "GetImageBoundingBox|geometry ?does ?not ?contain ?image",
