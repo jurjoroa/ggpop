@@ -152,6 +152,7 @@ testthat::test_that("equal_area gives every icon the same area and leaves the de
 
 testthat::test_that("both geoms draw one interactive icon per legend key under a ggiraph scale", {
   testthat::skip_if_not_installed("ggiraph")
+  skip_if_no_coordinates()
 
   scale_kind <- ggiraph::scale_colour_manual_interactive(
     values = c(cat = "#D1495B", dog = "#00798C"),

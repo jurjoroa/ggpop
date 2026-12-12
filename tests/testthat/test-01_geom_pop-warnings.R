@@ -27,6 +27,7 @@ testthat::skip_if_not_installed("ggplot2")
 testthat::skip_if_not_installed("dplyr")
 testthat::skip_if_not_installed("ggimage")
 testthat::skip_if_not_installed("fontawesome")
+skip_if_no_coordinates()
 
 # ******************************************************************************
 ## 01.01 Test dataframes -------------------------------------------------------

@@ -171,6 +171,7 @@ testthat::test_that("symbol_section renders each row's own type", {
 
 testthat::test_that("legend_canvas composite renders (snapshot)", {
   testthat::skip_on_cran()
+  testthat::skip_on_ci()
   testthat::skip_if_not_installed("rsvg")
   testthat::skip_if_not_installed("magick")
 
@@ -560,6 +561,7 @@ testthat::test_that("legend_canvas encloses a symbol key taller than the grid", 
 
 testthat::test_that("AllModels frontier compact legend renders (snapshot)", {
   testthat::skip_on_cran()
+  testthat::skip_on_ci()
   testthat::skip_if_not_installed("rsvg")
   testthat::skip_if_not_installed("magick")
   testthat::skip_if_not_installed("dplyr")

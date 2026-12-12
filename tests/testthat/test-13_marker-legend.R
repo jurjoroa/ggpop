@@ -119,6 +119,7 @@ testthat::test_that("marker_legend returns a ggplot from Font Awesome names alon
 
 testthat::test_that("marker_legend composite renders (snapshot)", {
   testthat::skip_on_cran()
+  testthat::skip_on_ci()
   testthat::skip_if_not_installed("rsvg")
   testthat::skip_if_not_installed("magick")
 

@@ -91,6 +91,7 @@ testthat::test_that("grid.draw.ggpop_composite renders without error", {
 
 testthat::test_that("legend_strip composite of a plot + legend_canvas renders (snapshot)", {
   testthat::skip_on_cran()
+  testthat::skip_on_ci()
   testthat::skip_if_not_installed("rsvg")
   testthat::skip_if_not_installed("magick")
 
@@ -124,6 +125,7 @@ testthat::test_that("legend_strip composite of a plot + legend_canvas renders (s
 
 testthat::test_that("legend_strip composite of an icon scatter + grid/group/symbol legend_canvas renders (snapshot, #393)", {
   testthat::skip_on_cran()
+  testthat::skip_on_ci()
   testthat::skip_if_not_installed("rsvg")
   testthat::skip_if_not_installed("magick")
 

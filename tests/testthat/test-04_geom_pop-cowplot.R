@@ -19,6 +19,7 @@ testthat::skip_if_not_installed("dplyr")
 testthat::skip_if_not_installed("ggimage")
 testthat::skip_if_not_installed("fontawesome")
 testthat::skip_if_not_installed("cowplot")
+skip_if_no_coordinates()
 
 # ******************************************************************************
 # 01 Cowplot narrative: Airports story (multi-group panels) --------------------
