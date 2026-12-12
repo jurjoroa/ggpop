@@ -141,6 +141,7 @@ testthat::test_that("ggpop_markers lists bundled and user markers", {
 
 testthat::test_that("all bundled SVG markers render (snapshot)", {
   testthat::skip_on_cran()
+  testthat::skip_on_ci()
   testthat::skip_if_not_installed("ggplot2")
 
   markers <- ggpop_markers()$bundled

@@ -18,8 +18,10 @@ testthat::skip_if_not_installed("dplyr")
 testthat::skip_if_not_installed("ggimage")
 testthat::skip_if_not_installed("fontawesome")
 
+# The snapshots embed icon rasters that differ by platform, so CI skips them.
 expect_doppelganger <- function(title, fig, path = NULL, ...) {
   testthat::skip_if_not_installed("vdiffr")
+  testthat::skip_on_ci()
   vdiffr::expect_doppelganger(title, fig, ...)
 }
 
