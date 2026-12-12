@@ -27,6 +27,7 @@ This release makes both geoms interactive through `ggiraph`, makes them safe to 
 
 - #415
 - #416
+- #419
 
 ## Version
 
