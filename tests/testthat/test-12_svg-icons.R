@@ -174,3 +174,44 @@ testthat::test_that("all bundled SVG markers render (snapshot)", {
   ggplot2::ggsave(path, p, width = 8, height = 9, dpi = 120, bg = "white")
   testthat::expect_snapshot_file(path, "all-bundled-markers.png")
 })
+
+# ******************************************************************************
+# 05 SVG shapes that fill the whole canvas -------------------------------------
+# ******************************************************************************
+
+testthat::test_that("SVG icons whose shape fills the whole canvas draw in both geoms and their legends", {
+  v_svg <- vapply(c(100L, 50L), function(side) {
+    svg <- tempfile(fileext = ".svg")
+    writeLines(
+      sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %1$d %1$d"><rect width="%1$d" height="%1$d" fill="#000000"/></svg>', side),
+      svg
+    )
+    svg
+  }, character(1))
+  df_square <- data.frame(x = c(1, 2), y = c(1, 1), group = c("a", "b"), icon = v_svg)
+
+  find_rasters <- function(grob) {
+    if (inherits(grob, "rastergrob")) {
+      return(list(grob))
+    }
+    l_children <- if (inherits(grob, "gtable")) grob$grobs else if (inherits(grob, "gTree")) grob$children else list()
+    do.call(c, lapply(l_children, find_rasters))
+  }
+  opaque_share <- function(p) {
+    gtable_plot <- ggplot2::ggplotGrob(p)
+    v_part <- ifelse(grepl("^guide-box", gtable_plot$layout$name), "legend", ifelse(grepl("^panel", gtable_plot$layout$name), "panel", "other"))
+    vapply(c("panel", "legend"), function(part) {
+      l_raster <- do.call(c, lapply(gtable_plot$grobs[v_part == part], find_rasters))
+      v_share <- vapply(l_raster, function(grob_raster) mean(grDevices::col2rgb(as.character(grob_raster$raster), alpha = TRUE)[4, ] == 255), numeric(1))
+      if (length(v_share) == 0) 0 else min(v_share)
+    }, numeric(1))
+  }
+
+  p_pop <- ggplot2::ggplot(df_square, ggplot2::aes(icon = icon, colour = group)) +
+    geom_pop(size = 1, seed = 1)
+  p_point <- ggplot2::ggplot(df_square, ggplot2::aes(x, y, icon = icon, colour = group)) +
+    geom_icon_point(size = 2, equal_area = TRUE)
+
+  testthat::expect_equal(opaque_share(p_pop), c(panel = 1, legend = 1))
+  testthat::expect_equal(opaque_share(p_point), c(panel = 1, legend = 1))
+})

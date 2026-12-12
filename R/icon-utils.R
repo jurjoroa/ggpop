@@ -92,6 +92,39 @@ generate_icon_cache_path <- function(icon,
   file.path(cache_dir, paste0(paste(cache_parts, collapse = "_"), ".png"))
 }
 
+#' Trim an icon's transparent margin, keeping a one-colour icon whole
+#'
+#' \code{magick::image_trim()} stops with \code{GeometryDoesNotContainImage}
+#' when an image is a single colour, which is how an SVG whose shape fills its
+#' whole canvas renders (#416). Such an icon has no margin to remove, so it
+#' keeps its full canvas. Builds word that error differently: the CRAN macOS
+#' build gives the tag, while Ubuntu's ImageMagick 6 translates it to
+#' "geometry does not contain image". Every wording names
+#' \code{GetImageBoundingBox}, the function that raises it, so the error is
+#' matched on that name or either wording. Any other error still stops.
+#'
+#' @param img A \code{magick-image}.
+#'
+#' @return The trimmed image, or \code{img} unchanged when it is one colour.
+#' @keywords internal
+#' @noRd
+trim_icon_margin <- function(img) {
+  tryCatch(
+    magick::image_trim(img),
+    error = function(e) {
+      is_empty_trim <- grepl(
+        "GetImageBoundingBox|geometry ?does ?not ?contain ?image",
+        conditionMessage(e),
+        ignore.case = TRUE
+      )
+      if (!is_empty_trim) {
+        stop(e)
+      }
+      img
+    }
+  )
+}
+
 #' Normalize icon PNG to a square canvas (uniform visual height)
 #'
 #' Trims transparent padding, scales to fit within \code{dpi x dpi}, and pads
@@ -117,7 +150,7 @@ normalize_icon_png <- function(png_path,
 
   img <- magick::image_read(png_path)
 
-  img <- magick::image_trim(img)
+  img <- trim_icon_margin(img)
   img <- magick::image_scale(img, paste0(dpi, "x", dpi))
   img <- magick::image_extent(
     img,

@@ -295,7 +295,7 @@ draw_key_pop_image <- function(
       # Trim the SVG viewBox margins so the marker fills the legend key at full
       # resolution (the body path normalizes; the key must match or curved
       # edges look soft).
-      img <- magick::image_trim(img)
+      img <- trim_icon_margin(img)
 
       if (is.finite(this_alpha) && this_alpha < 1) {
         img <- magick::image_fx(
@@ -379,7 +379,7 @@ draw_key_pop_image <- function(
 
     icon_size_mm <- target_size_mm
     if (!is.null(icon_scale) && this_icon %in% names(icon_scale)) {
-      img <- magick::image_trim(img)
+      img <- trim_icon_margin(img)
       ras <- as.raster(img)
       icon_size_mm <- target_size_mm * icon_scale[[this_icon]]
     }
